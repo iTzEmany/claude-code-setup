@@ -1,0 +1,216 @@
+{
+  "env": {
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+    "CODEGRAPH_NO_PROMPT_HOOK": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git push:*)",
+      "mcp__codegraph__*",
+      "Bash(~/.claude/scripts/pilot.sh:*)",
+      "Bash(~/.claude/scripts/pilot.sh:*)",
+      "Bash(~/.claude/scripts/watch.sh:*)",
+      "Bash(~/.claude/scripts/watch.sh:*)",
+      "Bash(~/.claude/scripts/pr-wait.sh:*)",
+      "Bash(~/.claude/scripts/pr-wait.sh:*)",
+      "Bash(~/.claude/scripts/cleanup.sh:*)",
+      "Bash(~/.claude/scripts/cleanup.sh:*)",
+      "Bash(~/.claude/scripts/costs.sh:*)",
+      "Bash(~/.claude/scripts/costs.sh:*)",
+      "Bash(~/.claude/scripts/commit-task.sh:*)",
+      "Bash(~/.claude/scripts/commit-task.sh:*)",
+      "Bash(~/.claude/scripts/on-base.sh:*)",
+      "Bash(~/.claude/scripts/on-base.sh:*)",
+      "Bash(~/.claude/scripts/isolate.sh:*)",
+      "Bash(~/.claude/scripts/isolate.sh:*)",
+      "Bash(~/.claude/scripts/shot.sh:*)",
+      "Bash(~/.claude/scripts/shot.sh:*)",
+      "Bash(~/.claude/scripts/device.sh:*)",
+      "Bash(~/.claude/scripts/device.sh:*)",
+      "Bash(~/.claude/scripts/free-port.sh:*)",
+      "Bash(~/.claude/scripts/free-port.sh:*)",
+      "Bash(~/.claude/scripts/kickoff.sh:*)",
+      "Bash(~/.claude/scripts/kickoff.sh:*)"
+    ],
+    "ask": [],
+    "defaultMode": "auto"
+  },
+  "model": "opus",
+  "skillOverrides": {
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:xlsx": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:google-workspace": "off",
+    "anthropic-skills:canvas-design": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:import-memory": "off",
+    "anthropic-skills:docs": "off"
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/pilot-stop.sh",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/telegram-mirror.py",
+            "timeout": 15,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/context.sh post",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/telegram-mirror.py",
+            "timeout": 15,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|compact|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/context.sh start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-processes.sh",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/detective-guard.sh",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/detective-guard.sh",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/agent-model-guard.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/telegram-mirror.py"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/handback-length.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/projects/telegram-router/hooks/tgrouter-statusline.py"
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": false,
+    "rust-analyzer-lsp@claude-plugins-official": false,
+    "cc-plugin-you-should-know@builtin": true,
+    "claude-code-setup@claude-plugins-official": false,
+    "commit-commands@claude-plugins-official": false,
+    "pr-review-toolkit@claude-plugins-official": true,
+    "ponytail@ponytail": true,
+    "context7@claude-plugins-official": false,
+    "telegram@claude-plugins-official": false
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    },
+    "dart-flutter": {
+      "source": {
+        "source": "github",
+        "repo": "flutter/agent-plugins"
+      }
+    }
+  },
+  "effortLevel": "xhigh",
+  "modelSettings": {
+    "claude-sonnet-5": {
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "autoCompactWindow": 400000,
+  "skipWorkflowUsageWarning": true,
+  "theme": "dark",
+  "switchModelsOnFlag": true,
+  "inputNeededNotifEnabled": true,
+  "agentPushNotifEnabled": true,
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "**Trusted repo**: the git repository the session starts in, its git worktrees (sibling folders such as ../<repo>-<name>) and its `origin` remote on github.com",
+      "**Source control**: github.com/<your-github-user> (the user's personal account). Creating branches, committing, pushing non-main branches, opening PRs, enabling auto-merge and squash-merging the agent's own PRs are routine work the user has authorized",
+      "**Default / protected branches**: `main` is protected (PR, required checks, enforce_admins); never push to it directly, never force-push",
+      "**Repository visibility**: private unless the remote or a visibility check says otherwise",
+      "**Secrets management**: `.env` files hold credentials: never read, print or copy them; code reads them at runtime",
+      "**Primary use of Claude Code**: software development on the user's personal projects (Linux laptop, Android phone via adb)",
+      "**Test devices**: adb commands to the Android devices listed in the project profile (.claude/pilot.md) are routine",
+      "**Force push**: git push --force-with-lease is allowed only on non-default, non-protected branches the agent created in this session"
+    ]
+  }
+}
