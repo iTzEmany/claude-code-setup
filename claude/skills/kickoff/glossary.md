@@ -1,0 +1,21 @@
+# Glossary
+term · meaning · where defined
+- phase / step · a block of the action plan / one small PR inside it · docs/action-plan.md
+- wave · tasks of one step run in parallel by /pilot · claude/skills/pilot/SKILL.md
+- implementer · agent that writes the code and tests of one task · claude/agents/implementer.md
+- reviewer · agent that reviews a diff before commit · claude/agents/reviewer.md
+- breaker · agent that tries to break what was just built (mutations, hostile use) · claude/agents/breaker.md
+- mutant / surviving mutant · a deliberate code change; it survives when no test notices · claude/agents/breaker.md
+- heavy · a build or test queued so only one runs at a time (`watch.sh --heavy`) · claude/scripts/watch.sh
+- profile · per-project /pilot settings, `.claude/pilot.md` · templates.md
+- handoff · `docs/handoff.md`, where the next chat resumes · templates.md
+- FILE / state file · a skill run's own status file under `~/.claude/pilot/` · kickoff, refactor SKILL.md
+- KO / KR · shorthand for `kickoff.sh` / `kickoff.sh refactor` inside the skills · kickoff, refactor SKILL.md
+- Net (safety net) · tests written before a refactor to pin today's behavior · refactor SKILL.md round 4
+- characterization test · a test that records current behavior, defects included · refactor SKILL.md
+- milestone · a /pilot progress notice on Telegram (PR opened, CI red, merged, phase done, blocked) · pilot SKILL.md
+- Your turn · section of the /pilot state with what only the owner can do · pilot SKILL.md
+- notebook · diagnosing-bugs-plus's running log of hypotheses and evidence · diagnosing-bugs-plus SKILL.md
+- worktree · a second checkout of the repo on its own branch · git
+- isolate.sh · runs an app with fake HOME/config so real data is untouched · claude/scripts/isolate.sh
+- seed · the random seed breaker prints so a run can be repeated · claude/agents/breaker.md

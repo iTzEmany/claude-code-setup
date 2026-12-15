@@ -23,7 +23,7 @@ cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)
 proj=$(session_project "$sid" "$(jq -r '.transcript_path // empty' <<<"$input" 2>/dev/null)" "${cwd:-$PWD}")
 { [ -f "$proj/.claude/hooks/pilot-stop.sh" ] || [ -f "$proj/.claude/hooks/obiettivo-stop.sh" ]; } && exit 0
 
-dir=$(pilot_dir "$proj")
+dir=$(pilot_dir "$proj") || exit 0
 link=$dir/.sessions/$sid
 # after a /clear the session_id here is the old one: fall back to the process link (process_key in lib.sh)
 [ -f "$link" ] || { pk=$(process_key) && link=$dir/.sessions/$pk; } || exit 0
@@ -72,9 +72,9 @@ if [ "$cons" -gt "$MAX_IN_ROW" ] || [ "$tot" -gt "$MAX_TOTAL" ]; then
 fi
 
 # the first unfinished step of the plan, to say where to restart
-next=$(sed -n '/^## Plan/,/^## /{/^| *[0-9]/p}' "$goal" | grep -iE '\| *(in progress|todo) *\|' | head -1 | cut -c1-200)
+next=$(sed -n '/^## Plan/,/^## /{/^| *[0-9]/p}' "$goal" | grep -iE '\| *(in progress|todo) *\|' | head -1 | awk -F'|' '{for (i = 2; i <= 3; i++) gsub(/^ +| +$/, "", $i); print $2 ($3 != "" ? " " $3 : "")}' | cut -c1-200)
 reason="Autonomous goal still IN_PROGRESS (retry $tot/$MAX_TOTAL). File: $goal.
-Do not stop while steps remain: reread the file (section «Resume»), restart from ${next:-the first step not done} and update the file (plan, Resume, log) at every step.
+Do not stop while steps remain: reread the file (section «Resume»), restart from ${next:+step }${next:-the first step not done} and update the file (plan, Resume, log) at every step.
 If you must wait for a long job, launch it with run_in_background and then stop: the notice wakes you.
 If you have questions that need the user's answers: write them in «Questions» ($pl section Questions -) and you may stop there: the hook lets you through while it is non-empty. Everything else (including «Your turn» items) goes on with the other steps. If everything else is done: $pl close DONE \"<summary>\".
 If you are truly blocked on everything: $pl close BLOCKED \"<reason>\"."

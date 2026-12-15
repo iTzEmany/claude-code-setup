@@ -36,7 +36,7 @@ allowed=() wtl=()
 if [ -n "$root" ]; then
   while IFS= read -r w; do allowed+=("$(readlink -f "$w")") wtl+=("$(readlink -f "$w")"); done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
 fi
-state=$(pilot_dir "$PWD")
+state=$(pilot_dir "$PWD") || { echo "cleanup: no HOME" >&2; exit 1; }
 allowed+=("$(readlink -f "$state" 2>/dev/null || echo "$state")" "/tmp/claude-$(id -u)")
 IFS=: read -ra extra <<<"${CLEANUP_EXTRA:-}"
 for e in "${extra[@]}"; do [ -n "$e" ] && allowed+=("$(readlink -f "${e/#\~/$HOME}")"); done

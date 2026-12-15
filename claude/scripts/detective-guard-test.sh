@@ -6,6 +6,15 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp/home DETECTIVE_MARK_DIR=$tmp/m DETECTIVE_NOTES_DIR=$tmp/notes
 mkdir -p "$HOME" "$DETECTIVE_MARK_DIR" "$DETECTIVE_NOTES_DIR"
 unset DETECTIVE_MAX_AGE_MIN
+export GUARD_DENY_FILE=$tmp/state/d.tsv; mkdir -p "$tmp/state"
+chk() { # chk <rule|none> <token> ; reads $GUARD_DENY_FILE then empties it
+  local n; n=$(wc -l <"$GUARD_DENY_FILE" 2>/dev/null || echo 0)
+  if [ "$1" = none ]; then [ "$n" -eq 0 ] || { echo "FAIL: allowed call counted ($1)"; fail=1; }
+  else [ "$n" -eq 1 ] && [ "$(awk -F'\t' 'NF==3 && $1 ~ /^[0-9-]+$/ {print $3}' "$GUARD_DENY_FILE")" = "$1" ] || { echo "FAIL: counter for $1: $(cat "$GUARD_DENY_FILE")"; fail=1; }
+    ! grep -q "$2" "$GUARD_DENY_FILE" || { echo "FAIL: command text in counter file"; fail=1; }; fi
+  : >"$GUARD_DENY_FILE"
+}
+: >"$GUARD_DENY_FILE"
 mark=$DETECTIVE_MARK_DIR/sess-1; echo x >"$mark"
 run() { # run <session> <tool> <json tool_input>
   jq -n --arg s "$1" --arg t "$2" --argjson i "$3" '{session_id:$s,tool_name:$t,tool_input:$i}' | "$g"
@@ -59,7 +68,7 @@ out=$(run sess-1 NotebookEdit "$(jq -n --arg p "$tmp/n.ipynb" '{notebook_path:$p
 out=$(run sess-1 NotebookEdit "$(jq -n --arg p "$DETECTIVE_NOTES_DIR/n.ipynb" '{notebook_path:$p}')"); [ -z "$out" ] || { echo "FAIL: notebook_path inside must allow"; fail=1; }
 out=$(run sess-1 Read '{"file_path":"/etc/x"}'); [ -z "$out" ] || { echo "FAIL: unknown tool must allow"; fail=1; }
 run sess-1 Bash '{"command":"rm x"}' >/dev/null; [ $? -eq 0 ] || { echo "FAIL: deny must exit 0"; fail=1; }
-out=$(jq -n '{session_id:"sess-1",tool_name:"Write",tool_input:{file_path:"/etc/x"}}' | env -u HOME -u DETECTIVE_NOTES_DIR "$g"); [ -n "$out" ] || { echo "FAIL: no HOME must deny writes"; fail=1; }
+out=$(jq -n '{session_id:"sess-1",tool_name:"Write",tool_input:{file_path:"/etc/x"}}' | env -u HOME -u GUARD_DENY_FILE -u DETECTIVE_NOTES_DIR "$g"); [ -n "$out" ] || { echo "FAIL: no HOME must deny writes"; fail=1; }
 touch -d 'now + 1 hour' "$mark"; t ok 'rm x'; echo x >"$mark"; touch -d '1 hour ago' "$mark"
 # state: other session, stale marker, no marker
 out=$(run sess-2 Bash '{"command":"rm x"}'); [ -z "$out" ] || { echo "FAIL: other session must allow"; fail=1; }
@@ -80,4 +89,9 @@ out=$(echo '{"tool_name":"Bash","tool_input":{"command":"rm x"}}' | "$g"); [ -z 
 # the shared lib is found through a symlink to the hook (as ~/.claude/hooks/* are)
 mkdir -p "$tmp/ln"; ln -s "$g" "$tmp/ln/detective-guard.sh"
 out=$(jq -n '{session_id:"sess-1",tool_name:"Bash",tool_input:{command:"cat <<EOF\nrm x\nEOF\nrm y"}}' | "$tmp/ln/detective-guard.sh"); [ -n "$out" ] || { echo 'FAIL: symlinked hook must find lib and deny'; fail=1; }
+: >"$GUARD_DENY_FILE"
+t deny 'rm SECRETTOKEN'; chk read-only SECRETTOKEN
+f deny Write /etc/SECRETTOKEN; chk read-only SECRETTOKEN
+t ok 'ls SECRETTOKEN'; chk none x
+out=$(jq -n '{session_id:"sess-1",tool_name:"Bash",tool_input:{command:"rm x"}}' | env -u HOME -u GUARD_DENY_FILE DETECTIVE_NOTES_DIR="$tmp/notes" "$g"); rc=$?; { [ $rc -eq 0 ] && [ -n "$out" ]; } || { echo "FAIL: no HOME must still deny (rc=$rc)"; fail=1; }
 [ $fail -eq 0 ] && echo "detective-guard-test: OK"; exit $fail

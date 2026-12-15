@@ -21,7 +21,18 @@ for a in "$@"; do
   if [ "$a" = --merge ]; then domerge=1; else args+=("$a"); fi
 done
 set -- "${args[@]+"${args[@]}"}"
-repo=${PR_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)}
+# Cause of a gh failure from its stderr text ($1). Network patterns: texts seen from gh 2.45.0 offline (dial tcp, error connecting to, check your internet connection) plus Go's no such host / network is unreachable.
+# Network before auth: offline, `gh auth status` reports an invalid token. Not "could not resolve": the real repo-not-found is "GraphQL: Could not resolve to a Repository".
+gh_cause() {
+  if ! command -v gh >/dev/null 2>&1; then echo "gh is not installed"
+  elif grep -qiE 'dial tcp|error connecting to|check your internet connection|no such host|network is unreachable' <<<"$1"; then echo "cannot reach GitHub (network)"
+  elif ! gh auth status >/dev/null 2>&1; then echo "gh is not logged in: run gh auth login"
+  fi
+}
+rerr=''
+if [ -z "${PR_REPO:-}" ]; then
+  rerrf=$(mktemp); repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>"$rerrf"); rerr=$(cat "$rerrf"); rm -f "$rerrf"
+else repo=$PR_REPO; fi
 pr=${1:-}
 est=${2:-10}
 est=${est%m} # "15m" as in watch.sh; a bare number means minutes
@@ -31,11 +42,16 @@ est=${est%m} # "15m" as in watch.sh; a bare number means minutes
   exit 2
 }
 [ -n "$repo" ] || {
-  echo "pr-wait: cannot find the GitHub repo (gh repo view); set PR_REPO=<owner/repo>" >&2
+  echo "pr-wait: $(gh_cause "$rerr" | grep . || echo "cannot find the GitHub repo (gh repo view); set PR_REPO=<owner/repo>")" >&2
   echo "RESULT STOPPED"
   exit 5
 }
 poll=${PR_WAIT_POLL:-20} # seconds between checks
+
+# title for readable lines; a failed fetch is not a gh failure (no count), the lines just say "PR #n"
+title=$(gh pr view "$pr" -R "$repo" --json title -q .title 2>/dev/null | tr -d '\000\r' | grep -m1 '[^[:space:]]' | tr -d '[:cntrl:]"\\')
+title=$(LC_ALL=C.UTF-8 && t=$title && printf '%s' "${t:0:80}") # 80 characters, not bytes
+label="PR #$pr${title:+ \"$title\"}"
 
 # one wait per PR: a new one stops the old one (overlapping loops caused the "loops" of past sessions)
 run=${XDG_RUNTIME_DIR:-/tmp}/claude-pr-wait/${repo//\//_}
@@ -45,14 +61,14 @@ if [ -f "$lock" ]; then
   old=$(cat "$lock" 2>/dev/null)
   if [ -n "$old" ] && [ "$old" != $$ ] && kill -0 "$old" 2>/dev/null; then
     kill "$old" 2>/dev/null
-    echo "$(date +%T) PR $pr: stopped the previous wait (pid $old)"
+    echo "$(date +%T) $label: stopped the previous wait (pid $old)"
   fi
 fi
 echo $$ >"$lock"
 errf=$(mktemp)
 trap '[ "$(cat "$lock" 2>/dev/null)" = "$$" ] && rm -f "$lock"; rm -f "$errf"' EXIT
 
-say() { echo "$(date +%T) PR $pr: $*"; }
+say() { echo "$(date +%T) $label: $*"; }
 mins() { echo $((($(date +%s) - start) / 60)); }
 finish() { echo "RESULT $2"; exit "$1"; } # finish <code> <RESULT>
 
@@ -64,7 +80,7 @@ j='{}'
 checks='[]'
 head=''
 diagnosis() {
-  echo "--- diagnosis of PR $pr after $(mins) min (estimate $est min)"
+  echo "--- diagnosis of $label after $(mins) min (estimate $est min)"
   jq -r '"state \(.state) · mergeable \(.mergeable) · \(.mergeStateStatus) · auto-merge \(if .autoMergeRequest then "on" else "OFF" end)\(if .isDraft then " · DRAFT" else "" end)"' <<<"$j"
   [ "$(jq length <<<"$checks")" -eq 0 ] && echo "  no CI runs on this PR (no workflow triggered for it: path filters, a missing workflow, or a conflict?)"
   jq -r '.[] | "  check \(.name): \(.status)/\(.conclusion // "-"), started \(.startedAt // "never")"' <<<"$checks"
@@ -95,7 +111,7 @@ while :; do
   if ! j=$(gh pr view "$pr" -R "$repo" --json state,mergeable,mergeStateStatus,autoMergeRequest,statusCheckRollup,headRefName,headRefOid,isDraft 2>"$errf"); then
     fails=$((fails + 1))
     say "gh not responding ($fails/5): $(head -c 200 "$errf")" # stderr only shown on failure, never mixed into the JSON
-    [ "$fails" -ge 5 ] && finish 5 STOPPED
+    [ "$fails" -ge 5 ] && { c=$(gh_cause "$(cat "$errf")"); [ -n "$c" ] && say "STOPPED: $c"; finish 5 STOPPED; }
     sleep "$poll"
     continue
   fi

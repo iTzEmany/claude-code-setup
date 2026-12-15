@@ -49,7 +49,7 @@ Run the tests, best discriminating first; record observed and verdict (confirmed
 All refuted: one second round of 3–5 hypotheses from the new evidence (notebook section Round 2). At most 2 rounds, then the report with what stays open.
 
 ## Phase 6 — Report
-`DM off` first. Then write in the chat, Italian, ≤ ~15 lines:
+`DM off` first. Then write in the chat, Italian, ≤ ~15 lines, the cause first in plain words, technical terms glossed on first use (global "say what it is" rule):
 ```
 Causa: <one or two sentences, plain words>
 Prove: <2-4 items: comando -> output ridotto>

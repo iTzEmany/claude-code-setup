@@ -81,7 +81,7 @@ Each round: **prepare** (research, draft options), **ask**, **write** (documents
 
 ### 6. Architecture and risks → architecture document, constraints document (Risks)
 - **Prepare:** the simplest architecture that covers the essential requirements: components and boundaries, 1–3 main flows, data, invariants and where new code goes. On existing code, describe what is there and where it should go. In a large project an opus subagent reads the documents from disk, writes the architecture document and returns only the open choices (≤ 10 lines). Then risks: 5–8 (technical, stack, data, schedule), each with mitigation and an alarm signal.
-- **Ask:** architecture choices with a real trade-off, one question each; the rest in the confirmation (rule 4). Then risks: one multi-select with the top 4, the user picks the most worrying and adds missing ones with "Altro".
+- **Ask:** architecture choices with a real trade-off, one question each; the rest in the confirmation (rule 4). Then risks: one multi-select with the top 4 (each option `K-02 title`), the user picks the most worrying and adds missing ones with "Altro".
 - **Write** the architecture document and the Risks.
 
 ### 7. Process and autonomy → `.claude/pilot.md`, `CLAUDE.md`, `docs/CODING_STANDARDS.md`
@@ -105,7 +105,7 @@ Each round: **prepare** (research, draft options), **ask**, **write** (documents
 - **Prepare:**
   - **phases:** each delivers something usable. Phase 1 is the minimal end-to-end path; essentials first, then useful, deferrable in "After v1". The first visual phase cites the round 5 mockup.
   - **steps:** each a small PR; **criteria:** verifiable, each with its proving command; every essential R-xx sits in a phase.
-- **Ask:** show the plan (≤ 15 lines: phases, requirements, main criterion); ask if it is right, likeliest edits as options.
+- **Ask:** show the plan (≤ 15 lines: phases and requirements each with its short title, main criterion); ask if it is right, likeliest edits as options.
 - **Write** the action plan, the "Phase" column of the requirements document (Edit) and the handoff, with the start prompt `/pilot`.
 
 ### 9. Skills and automations
@@ -163,4 +163,4 @@ For a new feature of a started project: same interview, same rules and detail. R
    - the profile has the commands with measured estimates, and the cleanup;
    - kickoff files are committed: the rest of `git status` is not the kickoff's concern.
 2. `KO close`.
-3. **Final message** (short, Italian): documents written; decisions taken in autonomy; skills installed; "Tocca a te" (device and commands); next step: a new chat in the project folder with `/pilot` (Phase 1).
+3. **Final message** (short, Italian, per the global "say what it is" rule): documents written; decisions taken in autonomy; skills installed; "Tocca a te" (device and commands); next step: a new chat in the project folder with `/pilot` (Phase 1).

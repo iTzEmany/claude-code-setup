@@ -5,6 +5,15 @@ d=$(dirname "$(readlink -f "$0")")/../hooks; fail=0
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # fake ~/.claude: the repo's agents plus one plugin agent without a model (CI has no plugin cache)
 export CLAUDE_DIR=$tmp/claude
+export GUARD_DENY_FILE=$tmp/state/d.tsv
+chk() { # chk <rule|none> <token> ; reads $GUARD_DENY_FILE then empties it
+  local n; n=$(wc -l <"$GUARD_DENY_FILE" 2>/dev/null || echo 0)
+  if [ "$1" = none ]; then [ "$n" -eq 0 ] || { echo "FAIL: allowed call counted ($1)"; fail=1; }
+  else [ "$n" -eq 1 ] && [ "$(awk -F'\t' 'NF==3 && $1 ~ /^[0-9-]+$/ {print $3}' "$GUARD_DENY_FILE")" = "$1" ] || { echo "FAIL: counter for $1: $(cat "$GUARD_DENY_FILE")"; fail=1; }
+    ! grep -q "$2" "$GUARD_DENY_FILE" || { echo "FAIL: command text in counter file"; fail=1; }; fi
+  : >"$GUARD_DENY_FILE"
+}
+mkdir -p "$tmp/state"; : >"$GUARD_DENY_FILE"
 mkdir -p "$CLAUDE_DIR/plugins/cache/m/pr-review-toolkit/1/agents"
 ln -s "$(dirname "$(readlink -f "$0")")/../agents" "$CLAUDE_DIR/agents"
 printf -- '---\nname: code-reviewer\n---\n' >"$CLAUDE_DIR/plugins/cache/m/pr-review-toolkit/1/agents/code-reviewer.md"
@@ -17,6 +26,12 @@ a ok implementer "" ""; a ok implementer sonnet; a deny implementer opus "fix it
 a deny implementer opus "OPUS-OK:"; a ok implementer "" "" ; a deny Explore ""; a ok Explore haiku; a deny general-purpose ""
 a deny pr-review-toolkit:code-reviewer ""; a ok pr-review-toolkit:code-reviewer sonnet; a ok reviewer ""; a ok no-such-type ""
 a deny "" ""
+: >"$GUARD_DENY_FILE"
+a deny implementer opus "SECRETTOKEN"; chk opus-implementer SECRETTOKEN
+a deny Explore "" "SECRETTOKEN"; chk no-model SECRETTOKEN
+a deny pr-review-toolkit:code-reviewer "" "SECRETTOKEN"; chk inherits-opus SECRETTOKEN
+a ok implementer sonnet "SECRETTOKEN"; chk none x
+out=$(jq -n '{tool_input:{subagent_type:"Explore",prompt:"x"}}' | env -u HOME -u CLAUDE_DIR -u GUARD_DENY_FILE "$d/agent-model-guard.sh"); rc=$?; { [ $rc -eq 0 ] && [ -n "$out" ]; } || { echo "FAIL: no HOME must still deny (rc=$rc)"; fail=1; }
 [ -z "$(echo 'not json' | "$d/agent-model-guard.sh")" ] || { echo "FAIL: parse error must allow"; fail=1; }
 h() { # h deny|ok <lines> [extra json]
   seq "$2" | jq -Rs --arg x "${3:-false}" '{stop_hook_active:($x=="true"),last_assistant_message:.}' | "$d/handback-length.sh"

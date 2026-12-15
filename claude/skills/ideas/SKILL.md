@@ -34,12 +34,12 @@ Launch up to 3 general-purpose subagents in one message: a. on haiku (research),
 - **c. New ideas.** Features that extend the vision (not generic trends), each tied to a vision line or a user need; they respect "What it is not" and the decisions.
 
 ## 4. Rank and ask
-Merge the tables; drop duplicates and anything already in the plan, requirements or discarded. Show the user, in Italian, three numbered lists with ids **B1…** (Manca di base), **G1…** (Feature incomplete), **N1…** (Idee nuove): max 8 items each, best first, each one line: title · why · value (alto/medio/basso) · effort (S/M/L) · conflict with a decision or out-of-scope (cite D-xx / R-xx). Say what was cut.
-Then ask, as text (numbered, «Altro: scrivi tu», replies like «B2 N1»): which to keep and which to discard. AskUserQuestion only when Telegram is not active. Close the turn and wait.
+Merge the tables; drop duplicates and anything already in the plan, requirements or discarded. Show the user, in Italian, three numbered lists with ids **B1…** (Manca di base), **G1…** (Feature incomplete), **N1…** (Idee nuove): max 8 items each, best first, each one line: `B2 · title — why` · value (alto/medio/basso) · effort (S/M/L) · conflict with a decision or out-of-scope (cite D-xx / R-xx). Say what was cut.
+Put the legend in the first line of the question (B = Manca di base, G = Feature incomplete, N = Idee nuove). Then ask, as text (numbered, «Altro: scrivi tu», replies like «B2 N1»): which to keep and which to discard. AskUserQuestion only when Telegram is not active. Close the turn and wait.
 
 ## 5. Write `docs/ideas.md`
-Create it from the template, or Edit it when it exists (ids I-01… never reused). Chosen → status `chosen` plus a card; discarded → `discarded` with the reason in a few words; the rest → `proposed`. Commit only if the user asks, via `~/.claude/scripts/commit-task.sh -m "<msg>" -- docs/ideas.md`, in the project's commit language.
+Create it from the template, or Edit it when it exists (ids I-01… never reused). Chosen → status `chosen` plus a card, and print `B2 → I-03 (title)` for each; discarded → `discarded` with the reason in a few words; the rest → `proposed`. Commit only if the user asks, via `~/.claude/scripts/commit-task.sh -m "<msg>" -- docs/ideas.md`, in the project's commit language.
 
 ## 6. Close
 Message in Italian: the chosen ideas with their ids and the commands to paste, one per idea or grouped:
-`/kickoff feature I-03`. A gap that is tiny (one place, no new screen or decision) goes straight to `/pilot "<one line>"`: say which.
+`/kickoff feature I-03` + its title (`# <title>`). A gap that is tiny (one place, no new screen or decision) goes straight to `/pilot "<one line>"`: say which.

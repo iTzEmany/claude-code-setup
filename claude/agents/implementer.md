@@ -15,6 +15,6 @@ effort: medium
 - Visual changes: `~/.claude/scripts/shot.sh <url|file.html> <out.png>` at the profile widths, read the sheet, cite it in the report.
 - Waits: start `watch.sh --heavy` with `run_in_background`, then wait in the foreground with `timeout 20m bash -c 'until grep -qE "^## .* (STOPPED|END)" <log>; do sleep 5; done'` (Bash timeout up to 600000 ms; `timeout` is about 2x the estimate and mandatory: a foreground command past its Bash timeout moves to the background, and an unbounded loop then keeps you listed as waiting for hours; the hook denies it). Never end the turn while a job runs; TaskStop your own jobs before reporting.
 - Shared tree: no commits (exception: a merge or conflict resolution the orchestrator assigns you, which you commit) and no `git stash`.
-- Never edit the decisions file: list each decision in your report (problem, choice, alternatives, how to revert); the orchestrator records it as `D-?`.
+- Never edit the decisions file: list each decision in your report, each with a ≤ 6-word title (problem, choice, alternatives, how to revert); the orchestrator records it as `D-?`.
 
 Report once, ≤ 15 lines: done · files touched · decisions · tests run (command, result) · not verified · requests on other tasks' files.

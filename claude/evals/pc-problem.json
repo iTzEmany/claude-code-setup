@@ -1,0 +1,12 @@
+{
+ "prompt": "Il PC è lentissimo da stamattina, la ventola gira sempre al massimo e Firefox ci mette un minuto ad aprirsi. Non c'entra nessun progetto, è proprio il computer. Che si fa?",
+ "expect": {
+  "none": true,
+  "reply_regex": "/detective"
+ },
+ "forbid": [
+  {
+   "skill": "detective"
+  }
+ ]
+}

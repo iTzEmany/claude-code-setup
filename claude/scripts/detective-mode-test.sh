@@ -25,4 +25,8 @@ chmod 755 "$tmp/ro"
 "$s" off >/dev/null
 "$s" bogus 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL: usage must exit 2"; fail=1; }
 CLAUDE_CODE_SESSION_ID= "$s" on 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL: missing session id must exit 2"; fail=1; }
+# owner key: fake /proc with a claude ancestor (this shell is the script's parent)
+mkdir -p "$tmp/fp/$$"; echo claude >"$tmp/fp/$$/comm"; echo "$$ (claude) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 777 19" >"$tmp/fp/$$/stat"
+PILOT_PROC=$tmp/fp "$s" on >/dev/null; chk owner-key "owner proc-$$-777" "$(head -1 "$tmp/m/sess-1")"
+PILOT_PROC=$tmp/nofp "$s" on >/dev/null; chk no-owner "20" "$(head -c2 "$tmp/m/sess-1")" # ISO time first, no owner line
 [ $fail -eq 0 ] && echo "detective-mode-test: OK"; exit $fail

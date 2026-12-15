@@ -18,7 +18,7 @@ die() {
 }
 
 . "$(dirname "$(readlink -f "$0")")/lib.sh" || die "lib.sh missing"
-dir=$(pilot_dir "$(session_project "${CLAUDE_CODE_SESSION_ID:-}" "" "$PWD")")
+dir=$(pilot_dir "$(session_project "${CLAUDE_CODE_SESSION_ID:-}" "" "$PWD")") || exit 1
 kind=kickoff
 [ "${1:-}" = refactor ] && kind=refactor && shift
 f=$dir/$kind/status.md

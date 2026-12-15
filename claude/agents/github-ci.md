@@ -28,7 +28,7 @@ You are the GitHub and CI expert. You work with `gh` and `git` (no MCP), narrowl
 
 ## Report
 ```
-PR #<n> · cause: <one line> · type: code|workflow|flaky|transient|conflict
+PR #<n> "<title>" · cause: <one line> · type: code|workflow|flaky|transient|conflict
 Fix: <what you changed, files> · verified locally: yes (<command>) | no (<why>)
 Commit: <sha> pushed | rerun launched | nothing (reason)
 Note: <trap or risk, if any>

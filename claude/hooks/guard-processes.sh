@@ -5,6 +5,7 @@
 # and a subagent (agent_id set) may not run one with run_in_background (it outlives the report).
 # Any error or non-match: exit 0 silently.
 set -uo pipefail
+. "$(dirname "$(readlink -f "$0")")/../scripts/deny-count.sh" 2>/dev/null || deny_count() { :; }
 in=$(cat)
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in" 2>/dev/null) || exit 0
 [ -n "$cmd" ] || exit 0
@@ -13,9 +14,11 @@ body=$(awk -f "$(dirname "$(readlink -f "$0")")/lib/strip-heredoc.awk" <<<"$cmd"
 # shortcut: textual check; any `timeout DUR bash -c` anywhere bounds every loop in the command, and option arguments are matched loosely. Upgrade if it bites.
 if tr ';&|(' '\n\n\n\n' <<<"$body" | grep -qE "(^|[\"'{]|\\$)[[:space:]]*(until|while)[[:space:]]" && grep -qE '(^|[^[:alnum:]_./-])sleep([[:space:]]|$)' <<<"$body"; then
   if [ -n "$agent" ] && [ "$bg" = true ]; then
+    deny_count guard-processes bg-wait-loop
     jq -n '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"Subagents wait in the foreground (Bash timeout up to 600000 ms) with a bounded loop; a background wait loop outlives your report. TaskStop your own jobs before reporting."}}'; exit 0
   fi
   if ! grep -qE '(^|[;&|(]|[[:space:]])timeout +(-[^ ]+ +([A-Z0-9]+[smhd]? +)?)*([0-9]+(\.[0-9]+)?[smhd]?) +(ba)?sh +-[a-z]*c( |$)' <<<"$body"; then
+    deny_count guard-processes unbounded-loop
     jq -n '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"Bound every wait loop: timeout <about 2x the estimate> bash -c '"'"'<loop>'"'"' (e.g. timeout 20m bash -c '"'"'until grep -qE \"^## .* (DEADLINE|STOPPED|END)\" <log>; do sleep 5; done'"'"'). An unbounded loop with a condition that never comes true keeps the agent listed for hours."}}'; exit 0
   fi
 fi
@@ -63,6 +66,7 @@ hit=$(printf '%s\n' "$body" | tr ';&|' '\n\n\n' | awk '
       break } }')
 [ -n "$hit" ] || exit 0
 if grep -qvE '^kill( |$)' <<<"$hit"; then
+if grep -qx sleep <<<"$hit"; then deny_count guard-processes long-sleep; else deny_count guard-processes kill-by-name; fi
 jq -n '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"For your own jobs use TaskStop; for a port use ~/.claude/scripts/free-port.sh <port>; notifications wake you up by themselves."}}'
 exit 0
 fi
@@ -103,6 +107,7 @@ while read -r -a a; do
     fi
     [[ ${x#-} =~ ^[0-9]+$ ]] || continue # not a pid (name, empty): kill will just fail
     if foreign "${x#-}"; then
+      deny_count guard-processes foreign-pid
       jq -n '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"That process belongs to another chat or to the user, not to this session. Do not stop it: a busy heavy queue (watch.sh) is waited for; if the wait is long, hand the work back saying \"verification queued behind a long command, log: <log>\". Your own jobs: TaskStop."}}'
       exit 0
     fi

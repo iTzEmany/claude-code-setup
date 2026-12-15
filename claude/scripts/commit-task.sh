@@ -123,7 +123,10 @@ for d in docs/decisions.md docs/decisioni.md; do
   if grep -q '^| D-?' "$top/$d"; then
     max=$( { ids <"$top/$d"; printf '%s\n' "$baseids"; } | grep -oE '[0-9]+' | sort -n | tail -1)
     # shortcut: numbers only table rows starting with `| D-?`; a D-? elsewhere (prose, other cells) stays as written
-    awk -v n="${max:-0}" '/^\| D-\?/ { n++; gsub(/D-\?/, "D-" n) } { print }' "$top/$d" >"$top/$d.tmp" && mv "$top/$d.tmp" "$top/$d"
+    titles=$(mktemp) || die "mktemp failed"
+    awk -v n="${max:-0}" '/^\| D-\?/ { n++; sub(/^\| D-\?/, "| D-" n); k = split($0, c, "|"); for (i = 2; i <= k && i <= 4; i++) gsub(/^ +| +$/, "", c[i]); print "commit-task: " c[2] (c[4] != "" ? " " c[4] : "") > "/dev/stderr" } { print }' "$top/$d" >"$top/$d.tmp" 2>"$titles"; arc=$?
+    cat "$titles"; rm -f "$titles"
+    [ $arc -eq 0 ] && mv "$top/$d.tmp" "$top/$d" || { rm -f "$top/$d.tmp"; die "cannot number $d"; }
     git add -- "$top/$d"
     echo "commit-task: $d numbered up to D-$((${max:-0} + 1))+"
   fi

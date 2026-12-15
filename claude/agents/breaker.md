@@ -42,7 +42,7 @@ Before returning, TaskStop every job you started; return once. Two copies. **Ful
 ```
 Mode: step|phase · seed: <seed> · tree clean at end: yes|no
 Bugs (worst first):
-- [critical|high|medium|low] <what happens> · repro: <command or steps, with seed> · replay (phase mode): <the exact shell commands (adb, curl, CLI) that reproduce it unattended, or "manual only"> · where: <file:line suspected> · proposed regression test: <file · name · what it proves>
+- [critical|high|medium|low] <short title, ≤ 6 words> · <what happens> · repro: <command or steps, with seed> · replay (phase mode): <the exact shell commands (adb, curl, CLI) that reproduce it unattended, or "manual only"> · where: <file:line suspected> · proposed regression test: <file · name · what it proves>
 Surviving mutants (weak tests):
 - <file:line> · <mutation> · <missing test, one line>
 New tests to strengthen: <file:test · why> (or "none")

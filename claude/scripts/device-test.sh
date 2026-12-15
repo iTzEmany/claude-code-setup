@@ -14,8 +14,8 @@ dumpsys) [ "\$3" = policy ] && { echo KeyguardStateMonitor; grep -q "input text"
   { [ "\$2" = window ] && [ -z "\$3" ] && cat $t/window; :; } ;;
 input) echo "\$*" >>$t/input.log ;;
 settings) shift; case \$1 in
-  list) grep "^\$2 " $t/settings | cut -d' ' -f2- ;;
-  put) grep -v "^\$2 \$3=" $t/settings >$t/s2; echo "\$2 \$3=\$4" >>$t/s2; mv $t/s2 $t/settings ;;
+  list) [ -f $t/faillist ] && exit 1; grep "^\$2 " $t/settings | cut -d' ' -f2- ;;
+  put) [ -f $t/failput ] && exit 1; grep -v "^\$2 \$3=" $t/settings >$t/s2; echo "\$2 \$3=\$4" >>$t/s2; mv $t/s2 $t/settings ;;
   delete) grep -v "^\$2 \$3=" $t/settings >$t/s2; mv $t/s2 $t/settings ;;
   esac ;;
 esac
@@ -34,6 +34,34 @@ printf 'system a=hello world\nsystem b=\nsecure q=it'"'"'s $x\n' >"$t/settings"
 printf 'system a=1\nsystem b=2\nsecure q=3\n' >"$t/settings"
 "$d/device.sh" restore S1 >/dev/null
 ck "$(sort "$t/settings" | tr '\n' ,)" "secure q=it's \$x,system a=hello world,system b=," "restore with spaces/empty values"
+# snapshot guard, --force, restore deletes / keeps on failure
+ck "$(ls "$t/st")" "" "restore deleted the snapshot"
+printf 'system a=1\n' >"$t/settings"; "$d/device.sh" snapshot S1 >/dev/null; cp "$t/st/S1.settings" "$t/orig"
+printf 'system a=2\n' >"$t/settings"; "$d/device.sh" snapshot S1 2>/dev/null; ck $? 1 "second snapshot refused"
+cmp -s "$t/orig" "$t/st/S1.settings" || { echo "FAIL: snapshot overwritten"; fail=1; }
+"$d/device.sh" snapshot --force S1 >/dev/null; ck $? 0 "force"
+ck "$(cat "$t/st/S1.settings")" "system a=2" "force overwrote"
+printf 'system a=3\n' >"$t/settings"; touch "$t/failput"
+"$d/device.sh" restore S1 >/dev/null 2>&1; ck $? 1 "restore with failing adb"
+[ -f "$t/st/S1.settings" ] || { echo "FAIL: snapshot lost after failed restore"; fail=1; }
+rm "$t/failput"; "$d/device.sh" restore S1 >/dev/null; ck $? 0 "restore ok"
+[ -f "$t/st/S1.settings" ] && { echo "FAIL: snapshot kept after restore"; fail=1; }
+# failed dump: no snapshot file, exit 1; empty snapshot / failed current dump: restore changes nothing
+printf 'system a=1\n' >"$t/settings"; touch "$t/faillist"
+"$d/device.sh" snapshot S1 >/dev/null 2>&1; ck $? 1 "snapshot with adb down"
+[ -e "$t/st/S1.settings" ] && { echo "FAIL: snapshot file left after failed dump"; fail=1; }
+: >"$t/st/S1.settings"; rm "$t/faillist"
+"$d/device.sh" restore S1 >/dev/null 2>&1; ck $? 1 "restore empty snapshot"
+ck "$(cat "$t/settings")" "system a=1" "empty snapshot changed nothing"
+printf 'system a=5\n' >"$t/st/S1.settings"; touch "$t/faillist"
+"$d/device.sh" restore S1 >/dev/null 2>&1; ck $? 1 "restore with failing current dump"
+rm "$t/faillist"; ck "$(cat "$t/settings")" "system a=1" "failed dump changed nothing"
+[ -f "$t/st/S1.settings" ] || { echo "FAIL: snapshot lost"; fail=1; }
+rm -f "$t/st/S1.settings"
+# restore failure message names keys and --force
+printf 'system a=1\n' >"$t/settings"; "$d/device.sh" snapshot S1 >/dev/null; printf 'system a=2\n' >"$t/settings"; touch "$t/failput"
+out=$("$d/device.sh" restore S1 2>&1); rm "$t/failput"; "$d/device.sh" restore S1 >/dev/null
+grep -q 'system/a' <<<"$out" && grep -q -- '--force' <<<"$out" || { echo "FAIL: failure message: $out"; fail=1; }
 # lock: a different holder pid (live) blocks us
 mkdir -p "$t/claude-devices"; sleep 30 & sp=$!; echo "$sp other" >"$t/claude-devices/S1.holder"
 "$d/device.sh" take S1 2>/dev/null; ck $? 1 "take blocked"

@@ -56,9 +56,18 @@ git reset -q --hard HEAD~1 && git fetch -q origin
 printf '| D-? | mine |\n' >>docs/decisions.md
 expect_rc 0 "D-? numbering" ct -m d -- docs/decisions.md
 grep -q '^| D-10 | mine |' docs/decisions.md || { cat docs/decisions.md; fail "expected D-10"; }
+grep -qF 'numbered up to D-10+' <<<"$LAST" || { echo "$LAST"; fail "numbering message"; }
 printf 'Agents write `D-?` in prose\n| D-? | second |\n' >>docs/decisions.md
 expect_rc 0 "D-? numbering rows only" ct -m d2 -- docs/decisions.md
 grep -q '^| D-11 | second |' docs/decisions.md && grep -qF 'Agents write `D-?` in prose' docs/decisions.md || { cat docs/decisions.md; fail "only the row should be numbered"; }
+printf '| D-? | 2026-12-15 | Area: first title | c | — | r | user |\n| D-? | 2026-12-15 | Area: second title | c | — | r | user |\n| D-? |\n' >>docs/decisions.md
+expect_rc 0 "D-? batch with titles" ct -m d3 -- docs/decisions.md
+grep -qxF 'commit-task: D-12 Area: first title' <<<"$LAST" && grep -qxF 'commit-task: D-13 Area: second title' <<<"$LAST" && grep -qxF 'commit-task: D-14' <<<"$LAST" || { echo "$LAST"; fail "per-decision lines"; }
+[ ! -e docs/decisions.md.titles ] && [ ! -e docs/decisions.md.tmp ] || fail "temp file left behind"
+printf '| D-? | row that cites D-? in its text |\n' >>docs/decisions.md
+expect_rc 0 "D-? inside a row" ct -m d4 -- docs/decisions.md
+grep -qF '| D-15 | row that cites D-? in its text |' docs/decisions.md || { tail -2 docs/decisions.md; fail "text D-? must stay"; }
+git reset -q --hard HEAD~1
 git reset -q --hard HEAD~1
 
 # 5. duplicate vs origin/main

@@ -1,5 +1,5 @@
 # Kickoff document templates
-Skeletons: a section without real content is dropped. Short sentences, lists, tables. Documents link to each other instead of repeating. Profile template: `~/.claude/skills/pilot/profile-template.md`.
+Skeletons: a section without real content is dropped. Short sentences, lists, tables. Writing rule: the first citation of an ID in a section carries its title. Documents link to each other instead of repeating. Profile template: `~/.claude/skills/pilot/profile-template.md`.
 New projects use these English names; an existing project keeps its own (use whichever name it already has, e.g. `00-visione.md`).
 
 ## docs/00-vision.md
@@ -19,10 +19,11 @@ New projects use these English names; an existing project keeps its own (use whi
 ## docs/01-requirements.md
 ```markdown
 # Requirements
+IDs: R-NN requirement · D-NN decision (glossary: ~/.claude/skills/kickoff/glossary.md)
 Priority: **I** essential · **U** useful · **R** deferrable (after v1).
-| ID | Requirement | Priority | Acceptance criterion (verifiable) | Phase |
-|---|---|---|---|---|
-| R-01 | … | I | <given X, does Y within Z> | 1 |
+| ID | Title | Requirement | Priority | Acceptance criterion (verifiable) | Phase |
+|---|---|---|---|---|---|
+| R-01 | <≤ 8 words> | … | I | <given X, does Y within Z> | 1 |
 ## Non-functional requirements
 | ID | Requirement | Measure |
 |---|---|---|
@@ -63,29 +64,32 @@ Versions verified on <date> from <sources>.
 ## docs/04-constraints-and-risks.md
 ```markdown
 # Constraints and risks
+IDs: K-NN risk · R-NN requirement · D-NN decision (glossary: ~/.claude/skills/kickoff/glossary.md)
 ## Constraints
 | Constraint | Detail | Consequence for the project |
 |---|---|---|
 <platforms, hardware, budget, schedule, privacy, licenses, offline, accessibility>
 ## Risks
-| ID | Risk | Probability | Impact | Mitigation | Alarm signal |
-|---|---|---|---|---|---|
-| K-01 | … | medium | high | … | … |
+| ID | Title | Risk | Probability | Impact | Mitigation | Alarm signal |
+|---|---|---|---|---|---|---|
+| K-01 | <≤ 8 words> | … | medium | high | … | … |
 ```
 
 ## docs/decisions.md
 ```markdown
 # Decisions
+IDs: D-NN decision · R-NN requirement · K-NN risk (glossary: ~/.claude/skills/kickoff/glossary.md)
 Register of every choice, the user's or taken autonomously. A changed decision is never deleted: a new one supersedes it.
 New rows (from /pilot too): same columns. Agents write `D-?`; `commit-task.sh` assigns the number (the max between the file and origin/<base>, plus one). Who = user or autonomy.
-| ID | Date | Question | Choice | Alternatives | How to revert | Who |
+| ID | Date | Question (`Area: title`, ≤ 8 words, e.g. `Naming: old command becomes /pilot`) | Choice | Alternatives | How to revert | Who |
 |---|---|---|---|---|---|---|
-| D-? | YYYY-MM-DD | … | … | … | … | user |
+| D-? | YYYY-MM-DD | Area: short title of the choice | … | … | … | user |
 ```
 
 ## docs/action-plan.md
 ```markdown
 # Action plan
+IDs: R-NN requirement · D-NN decision · F-NN refactor finding (glossary: ~/.claude/skills/kickoff/glossary.md)
 Phase state: todo · in progress · done. A phase closes only with verified criteria; each step is a small PR.
 ## Phase 1 — <name>
 State: todo · Requirements: R-01, R-04 · Depends on: —
@@ -100,6 +104,7 @@ State: todo · Requirements: R-01, R-04 · Depends on: —
 ## docs/handoff.md
 ```markdown
 # Handoff
+IDs: D-NN decision (glossary: ~/.claude/skills/kickoff/glossary.md)
 Updated: <date> · State: <one line>
 ## Next session
 Start prompt: `/pilot` (next open phase)
@@ -157,6 +162,7 @@ Read by /pilot and github-ci: a listed test is rerun once on red; at Reds ≥ 2 
 ## docs/ideas.md
 ```markdown
 # Ideas
+IDs: I-NN idea · D-NN decision (glossary: ~/.claude/skills/kickoff/glossary.md)
 Written by /ideas. Status: proposed · chosen · discarded · in development · done. IDs never reused; chosen ideas continue with `/kickoff feature I-xx`.
 | ID | Kind (baseline/gap/new) | Title | Why | Value | Effort | Status | Date |
 |---|---|---|---|---|---|---|---|
@@ -170,3 +176,25 @@ Written by /ideas. Status: proposed · chosen · discarded · in development · 
 - <verifiable behavior>
 - <verifiable behavior>
 ```
+
+## docs/refactor/<name>/analysis.md
+```markdown
+# Analysis — <name>
+IDs: F-NN refactor finding · D-NN decision · FE-NN feature (glossary: ~/.claude/skills/kickoff/glossary.md)
+Scope and baseline measures.
+## Findings
+F-NN · area · title · where (file:line or screen) · proof (measure or excerpt ≤ 2 lines) · harm · impact H/M/L · risk H/M/L · cost S/M/L · one-line proposal
+## Choices
+## Target
+## Net
+```
+By priority (high impact and low cost first; high risk lowers priority when tests are missing); 2–3 lines of summary per area. F-NN never reused.
+
+## docs/features.md
+```markdown
+# Features
+IDs: FE-NN feature · D-NN decision (glossary: ~/.claude/skills/kickoff/glossary.md)
+Inventory at commit <hash>.
+FE-NN · name · entry point (screen or file:line) · what it does in one line · origin (D-NN, phase or first commit) · settings that change it
+```
+FE-NN never reused; verdicts (keep | merge into FE-NN | remove | rethink) are added by /refactor.

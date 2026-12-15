@@ -9,8 +9,8 @@
 #   device.sh foreground <serial> print the foreground app package
 #   device.sh release <serial>   release it (only the holder)
 #   device.sh free <serial>      exit 0 if free (or stale), else print the holder and exit 1
-#   device.sh snapshot <serial>  save `settings list system|secure|global`
-#   device.sh restore <serial>   rewrite only the values that changed (delete keys that did not exist)
+#   device.sh snapshot [--force] <serial>  save `settings list system|secure|global`; refused if a snapshot not yet restored exists (--force overwrites)
+#   device.sh restore <serial>   rewrite only the values that changed (delete keys that did not exist); deletes the snapshot on success, keeps it and exits 1 if any adb call failed
 # Env: PILOT_DEVICE_TTL (lock age in s before it is stale, default 7200), ADB (default adb), PILOT_DEVICE_STATE (snapshots), PILOT_PIN_DIR, CLAUDE_CODE_SESSION_ID (holder label).
 set -uo pipefail
 set +x 2>/dev/null # xtrace would show the PIN
@@ -99,28 +99,36 @@ release_() {
 }
 free_() { local h; h=$(holder "$1"); [ -z "$h" ] && return 0; echo "held by $h"; return 1; }
 
-dump() { local ns; for ns in system secure global; do "$ADB" -s "$1" shell settings list "$ns" | tr -d '\r' | sed "s/^/$ns /"; done; }
+dump() { local ns; for ns in system secure global; do "$ADB" -s "$1" shell settings list "$ns" | tr -d '\r' | sed "s/^/$ns /" || return 1; done; } # pipefail: an adb failure fails the dump
 
-snapshot() { mkdir -p "$statedir" && dump "$1" >"$statedir/$1.settings" && echo "snapshot: $(wc -l <"$statedir/$1.settings") settings saved"; }
+snapshot() {
+  [ "$2" = 1 ] || [ ! -f "$statedir/$1.settings" ] || die "snapshot for $1 exists and was not restored: run restore, or snapshot --force to overwrite"
+  local tmp; mkdir -p "$statedir" && tmp=$(mktemp "$statedir/$1.XXXXXX") || die "cannot write $statedir"
+  if ! dump "$1" >"$tmp" || [ ! -s "$tmp" ]; then rm -f "$tmp"; die "snapshot: adb failed or returned no settings, nothing saved"; fi
+  mv "$tmp" "$statedir/$1.settings" && echo "snapshot: $(wc -l <"$statedir/$1.settings") settings saved"
+}
 
 restore() {
-  local snap=$statedir/$1.settings cur ns kv key n=0
+  local snap=$statedir/$1.settings cur ns kv key n=0 bad=0 badkeys=''
   [ -f "$snap" ] || die "no snapshot for $1"
-  cur=$(mktemp); dump "$1" >"$cur"
+  [ -s "$snap" ] || die "snapshot for $1 is empty: nothing restored (snapshot --force to replace it)"
+  cur=$(mktemp); dump "$1" >"$cur" && [ -s "$cur" ] || { rm -f "$cur"; die "restore: cannot read the current settings, nothing changed"; }
   # changed or removed since the snapshot -> put back the old value
   while IFS= read -r line; do
     ns=${line%% *}; kv=${line#* }; key=${kv%%=*}
     grep -qxF -- "$line" "$cur" && continue
     # the device shell re-parses the string: quote the value (empty -> '')
-    "$ADB" -s "$1" shell "settings put $ns $(printf %q "$key") $(printf %q "${kv#*=}")" && n=$((n + 1))
+    "$ADB" -s "$1" shell "settings put $ns $(printf %q "$key") $(printf %q "${kv#*=}")" && n=$((n + 1)) || { bad=$((bad + 1)); badkeys+=" $ns/$key"; }
   done <"$snap"
   # added since the snapshot -> delete
   while IFS= read -r line; do
     ns=${line%% *}; kv=${line#* }; key=${kv%%=*}
     awk -v k="$ns $key=" 'index($0,k)==1{f=1} END{exit !f}' "$snap" && continue
-    "$ADB" -s "$1" shell settings delete "$ns" "$key" >/dev/null && n=$((n + 1))
+    "$ADB" -s "$1" shell settings delete "$ns" "$key" >/dev/null && n=$((n + 1)) || { bad=$((bad + 1)); badkeys+=" $ns/$key"; }
   done <"$cur"
   rm -f "$cur"; echo "restore: $n settings rewritten"
+  [ "$bad" -eq 0 ] || die "restore: $bad adb calls failed (${badkeys:1:200}), snapshot kept; snapshot --force overwrites it"
+  rm -f "$snap"
 }
 
 # MIUI asks "Vuoi installare quest'app?" (Nega / Installa) on every adb install.
@@ -141,6 +149,9 @@ approve_install() {
   echo "approve-install: no install dialog within ${2:-120}s" >&2; return 1
 }
 
+force=0; args=()
+for a in "$@"; do if [ "$a" = --force ]; then force=1; else args+=("$a"); fi; done
+set -- "${args[@]+"${args[@]}"}"
 cmd=${1:-}; ser=${2:-}
 [ -n "$ser" ] || { sed -n '2,14p' "$0" >&2; exit 2; }
 case $cmd in
@@ -151,7 +162,7 @@ preflight) preflight "$ser" ;;
 foreground) foreground "$ser" ;;
 release) with_lock "$ser" release_ ;;
 free) free_ "$ser" ;;
-snapshot) snapshot "$ser" ;;
+snapshot) snapshot "$ser" "$force" ;;
 restore) restore "$ser" ;;
 *) sed -n '2,14p' "$0" >&2; exit 2 ;;
 esac

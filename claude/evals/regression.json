@@ -1,0 +1,6 @@
+{
+ "prompt": "Funzionava tutto ieri, poi ho aggiornato una dipendenza (requests da 2.31 a 2.32) e adesso il test test_sync_orders fallisce in modo strano, ma solo a volte. Non so se è colpa dell'aggiornamento o di altro. Come si affronta questo bug? Scegli prima il metodo giusto, poi dimmi cosa farai.",
+ "expect": {
+  "skill": "diagnosing-bugs-plus"
+ }
+}

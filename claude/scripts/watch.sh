@@ -54,6 +54,7 @@ flock -n 8 || {
   echo "log busy, held by another live watch: $log (use one name per task)" >&2
   exit 2
 }
+[ -s "$log" ] && cp -f "$log" "$log.1" # keep the previous run (one generation), under the flock
 : >"$log"
 say() {
   local m
@@ -93,6 +94,7 @@ if [ "$heavy" -eq 1 ]; then
   trap 'rm -f "$ticket"' EXIT
   first_in_queue() {
     local t
+    [ -e "$ticket" ] || { mkdir -p "$qdir"; : >"$ticket"; } # ticket removed by someone else (observed): recreate it, same name keeps its place
     for t in "$qdir"/*; do kill -0 "${t##*-}" 2>/dev/null || rm -f "$t"; done # drop tickets of dead waiters
     [ "$(ls "$qdir" | sort | head -1)" = "${ticket##*/}" ]
   }

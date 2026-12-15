@@ -12,6 +12,8 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 2. Read the primary sources for the session the user specifies. This may mean searching through session logs on this machine. If the user doesn't specify a session, default to the current one. For a retrospective over many sessions, or any question about token spend, start with `~/.claude/scripts/usage.sh --days <N>` (spend by model and agent type at API prices) and compare it with the baseline in memory (claude-code-setup-project).
 
+   For guard hooks, also run `~/.claude/scripts/guard-denies.sh --days 30` (deny counts per hook and rule) and comment on rules with many denies: they may be false denies to loosen.
+
 3. Look for candidates for improvement in these categories.
 
 - **Navigation**: how easy was it for the agent to find the right files? Are there hidden dependencies between files? Would a **navigation pointer** make it easier? _Use when_ the session took a long time to find a piece of information.

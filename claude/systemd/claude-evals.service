@@ -1,0 +1,6 @@
+[Unit]
+Description=Claude setup behaviour evals (R-41)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.claude/scripts/evals.py --claude %h/.local/bin/claude

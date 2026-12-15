@@ -12,7 +12,7 @@ Files in `claude/agents/`. Every agent is Sonnet; the orchestrator may raise mod
 
 ## implementer
 - Used: each task of a wave in `/pilot` step cycle; fixes after review (first round via `SendMessage`, later a new agent); merge conflicts (it commits the resolution); skeleton in kickoff.
-- Returns: one report, <= 15 lines (done, files, decisions, tests run, not verified, requests on other files).
+- Returns: one report, <= 15 lines (done, files, decisions (each with a ≤ 6-word title), tests run, not verified, requests on other files).
 - Rules: touch only assigned files; no commits (except assigned merge) and no `git stash`; never edit the decisions file (lists decisions instead); tests only through `watch.sh --heavy`; bug fix = test red first; GUI or user data only under `isolate.sh`; never kill processes it did not start.
 
 ## reviewer
@@ -22,7 +22,7 @@ Files in `claude/agents/`. Every agent is Sonnet; the orchestrator may raise mod
 
 ## breaker
 - Used: step mode after the last wave only for risky logic (never UI-only or refactor steps, never on a device); phase mode at phase end on the running app (30 min time box, screenshot budget).
-- Returns: <= 25 lines (bugs, top 5 surviving mutants, counts of "Try by hand" and "Not tried"); full report to file. Fixes nothing.
+- Returns: <= 25 lines (bugs, each starting with a ≤ 6-word title, top 5 surviving mutants, counts of "Try by hand" and "Not tried"); full report to file. Fixes nothing.
 - Rules: clean tree at start and end; every mutation undone with `git checkout`; seeds and time limits; local only; never touches user desktop, real app or data; devices via `device.sh take/snapshot/unlock/restore/release`; no new dependencies.
 
 ## test-strategist
@@ -32,5 +32,5 @@ Files in `claude/agents/`. Every agent is Sonnet; the orchestrator may raise mod
 
 ## github-ci
 - Used: `pr-wait.sh` returns RED; workflow writing and repo practice checks; flaky handling.
-- Returns: short report (PR, cause, type code/workflow/flaky/transient/conflict, fix, commit).
+- Returns: short report (PR #n "title", cause, type code/workflow/flaky/transient/conflict, fix, commit).
 - Rules: reads `--log-failed | tail -n 80` only; flaky = rerun once, bump `docs/flaky.md` Reds, at Reds >= 2 report "stabilize"; transient rerun once; commits via `commit-task.sh`; PR body via `--body-file`; never merges, force-pushes, touches protections, secrets, auto-merge.

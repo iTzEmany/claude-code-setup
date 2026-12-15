@@ -8,29 +8,18 @@
       "Bash(git push:*)",
       "mcp__codegraph__*",
       "Bash(~/.claude/scripts/pilot.sh:*)",
-      "Bash(~/.claude/scripts/pilot.sh:*)",
-      "Bash(~/.claude/scripts/watch.sh:*)",
       "Bash(~/.claude/scripts/watch.sh:*)",
       "Bash(~/.claude/scripts/pr-wait.sh:*)",
-      "Bash(~/.claude/scripts/pr-wait.sh:*)",
-      "Bash(~/.claude/scripts/cleanup.sh:*)",
       "Bash(~/.claude/scripts/cleanup.sh:*)",
       "Bash(~/.claude/scripts/costs.sh:*)",
-      "Bash(~/.claude/scripts/costs.sh:*)",
-      "Bash(~/.claude/scripts/commit-task.sh:*)",
       "Bash(~/.claude/scripts/commit-task.sh:*)",
       "Bash(~/.claude/scripts/on-base.sh:*)",
-      "Bash(~/.claude/scripts/on-base.sh:*)",
-      "Bash(~/.claude/scripts/isolate.sh:*)",
       "Bash(~/.claude/scripts/isolate.sh:*)",
       "Bash(~/.claude/scripts/shot.sh:*)",
-      "Bash(~/.claude/scripts/shot.sh:*)",
       "Bash(~/.claude/scripts/device.sh:*)",
-      "Bash(~/.claude/scripts/device.sh:*)",
-      "Bash(~/.claude/scripts/free-port.sh:*)",
       "Bash(~/.claude/scripts/free-port.sh:*)",
       "Bash(~/.claude/scripts/kickoff.sh:*)",
-      "Bash(~/.claude/scripts/kickoff.sh:*)"
+      "Bash(~/.claude/scripts/risk-map.sh:*)"
     ],
     "ask": [],
     "defaultMode": "auto"
@@ -53,12 +42,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/scripts/pilot-stop.sh",
+            "command": "$HOME/.claude/scripts/pilot-stop.sh",
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/telegram-mirror.py",
+            "command": "$HOME/.claude/hooks/telegram-mirror.py",
             "timeout": 15,
             "async": true
           }
@@ -70,12 +59,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/scripts/context.sh post",
+            "command": "$HOME/.claude/scripts/context.sh post",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/telegram-mirror.py",
+            "command": "$HOME/.claude/hooks/telegram-mirror.py",
             "timeout": 15,
             "async": true
           }
@@ -88,8 +77,31 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/scripts/context.sh start",
+            "command": "$HOME/.claude/scripts/context.sh start",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/scripts/context.sh precompact",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/scripts/context.sh end",
+            "timeout": 5
           }
         ]
       }
@@ -100,12 +112,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/guard-processes.sh",
+            "command": "$HOME/.claude/hooks/guard-processes.sh",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/detective-guard.sh",
+            "command": "$HOME/.claude/hooks/detective-guard.sh",
             "timeout": 5
           }
         ]
@@ -115,7 +127,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/detective-guard.sh",
+            "command": "$HOME/.claude/hooks/detective-guard.sh",
             "timeout": 5
           }
         ]
@@ -125,8 +137,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/agent-model-guard.sh",
+            "command": "$HOME/.claude/hooks/agent-model-guard.sh",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/telegram-mirror.py"
           }
         ]
       }
@@ -136,7 +157,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/telegram-mirror.py"
+            "command": "$HOME/.claude/hooks/telegram-mirror.py"
           }
         ]
       }
@@ -146,8 +167,26 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/handback-length.sh",
+            "command": "$HOME/.claude/hooks/handback-length.sh",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/telegram-mirror.py"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/telegram-mirror.py"
           }
         ]
       }
@@ -155,7 +194,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/projects/telegram-router/hooks/tgrouter-statusline.py"
+    "command": "f=\"$HOME/projects/telegram-router/hooks/tgrouter-statusline.py\"; [ -x \"$f\" ] && exec \"$f\"; exit 0"
   },
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": false,

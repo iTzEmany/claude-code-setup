@@ -7,12 +7,15 @@
 #   pilot.sh file                                   print the path of the file bound to this session
 #   pilot.sh log "<line>"                           append a dated line to the log (and update «updated»); "-" reads it from stdin
 #   pilot.sh close DONE|BLOCKED|PAUSED "<reason>"   change the status; DONE and BLOCKED drop the session link
+#   pilot.sh close <goal-file> DONE|BLOCKED|PAUSED "<reason>" [--force]
+#                                                   any goal (path or basename in the state dir); refused while a live
+#                                                   session owns it, unless --force
 #   pilot.sh resume [file]                          bind an existing goal to this session (default: the newest IN_PROGRESS
 #                                                   or PAUSED one) and set it IN_PROGRESS
 #   pilot.sh step <n> <state> [PR]                  update row n of the plan (state: todo|in progress|done|blocked|yours|skipped)
 #   pilot.sh section "<name>" "<text>"              replace the body of «## <name>» (e.g. Resume, "Your turn"); "-" reads stdin; "" empties it
 #   pilot.sh decision "<line>"                      append "- <line>" to «## Decisions made autonomously»
-#   pilot.sh status [file]                          summary + timing line; without file and outside a goal: list all
+#   pilot.sh status [file]                          summary + timing line; without file and outside a goal: list open goals (--all: every goal)
 #   pilot.sh worktree <name> [ref]                  git worktree from <ref> (default HEAD of the current branch), then the profile's «Worktree setup:»
 #   pilot.sh dir                                    the project state directory (goals, plans, handoff)
 #
@@ -26,7 +29,7 @@ die() {
 }
 
 . "$(dirname "$(readlink -f "$0")")/lib.sh" || die "lib.sh missing"
-dir=$(pilot_dir "$(session_project "${CLAUDE_CODE_SESSION_ID:-}" "" "$PWD")")
+dir=$(pilot_dir "$(session_project "${CLAUDE_CODE_SESSION_ID:-}" "" "$PWD")") || die "no HOME: cannot find the state dir"
 mkdir -p "$dir/.sessions" || die "cannot create $dir"
 sid=${CLAUDE_CODE_SESSION_ID:-}
 link=${sid:+$dir/.sessions/$sid}
@@ -127,15 +130,48 @@ log)
   log_line "$f" "$line"
   ;;
 close)
-  f=$(mine) || die "no goal bound to this session"
+  force=0 args=()
+  for a in "$@"; do if [ "$a" = --force ]; then force=1; else args+=("$a"); fi; done
+  set -- ${args[@]+"${args[@]}"}
+  explicit=0
+  case ${1:-} in
+  DONE | BLOCKED | PAUSED) f=$(mine) || die "no goal bound to this session" ;;
+  "") die 'usage: pilot.sh close [<goal-file>] DONE|BLOCKED|PAUSED "<reason>" [--force]' ;;
+  *) # close <goal-file> <status> <reason>: any goal, refused while a live session owns it
+    explicit=1
+    f=$1
+    [ -f "$f" ] || f=$dir/$1
+    [ -f "$f" ] || die "cannot find goal ${1:-}"
+    f=$(readlink -f "$f")
+    shift
+    ;;
+  esac
   s=${1:-}
   case $s in DONE | BLOCKED | PAUSED) ;; *) die "status: DONE, BLOCKED or PAUSED" ;; esac
   reason=${2:-}
   [ -n "$reason" ] || die "missing reason"
+  if [ $explicit = 1 ]; then
+    for l in "$dir"/.sessions/proc-*; do
+      [ -f "$l" ] && [ "$(readlink -f "$(cat "$l")")" = "$f" ] || continue
+      k=${l##*/proc-} pid=${k%%-*} st=${k#*-}
+      [ "proc-$k" = "${plink##*/}" ] && continue # our own goal
+      proc_alive "$pid" "$st" || continue
+      [ $force = 1 ] || { echo "pilot: goal owned by live session (pid $pid); use --force" >&2; exit 1; }
+    done
+  fi
   esc=$(printf '%s' "$reason" | tr '\n' ' ' | sed -e 's/[\/&]/\\&/g') # the reason goes in a sed replacement
   sed -i "s/^status: .*/status: $s — $esc/" "$f"
   log_line "$f" "status $s: $reason"
-  case $s in DONE | BLOCKED) rm -f "$link" "$link.n" ${plink:+"$plink" "$plink.n"} ;; esac
+  case $s in DONE | BLOCKED)
+    if [ $explicit = 0 ]; then
+      rm -f "$link" "$link.n" ${plink:+"$plink" "$plink.n"}
+    else
+      for l in "$dir"/.sessions/*; do
+        [ -f "$l" ] && [ "$(readlink -f "$(cat "$l")")" = "$f" ] && rm -f "$l" "$l.n"
+      done
+    fi
+    ;;
+  esac
   echo "$f: $s"
   ;;
 resume)
@@ -160,11 +196,11 @@ step)
   [ -n "$st" ] || die "usage: pilot.sh step <n> <state> [PR]"
   pr=${3:-}
   # rewrite the State and, if given, PR columns of the row «| n | …» inside the Plan section
-  re=${n//./\\.}
-  awk -v re="$re" -v st="$st" -v pr="$pr" '
+  awk -v n="$n" -v st="$st" -v pr="$pr" '
     /^## /{inplan = ($0 ~ /^## Plan/)}
-    inplan && $0 ~ "^\\| *" re " *\\|" {
-      k = split($0, c, "|"); c[6] = " " st " "; if (pr != "") c[7] = " " pr " "
+    inplan && /^\|/ { k = split($0, c, "|"); id = c[2]; gsub(/^ +| +$/, "", id) }
+    inplan && /^\|/ && id "" == n "" {
+      c[6] = " " st " "; if (pr != "") c[7] = " " pr " "
       out = ""; for (i = 2; i < k; i++) out = out "|" c[i]; print out "|"; hit = 1; next }
     {print}
     END{exit hit ? 0 : 3}' "$f" >"$f.tmp"
@@ -175,7 +211,9 @@ step)
   fi
   mv "$f.tmp" "$f"
   touch_line "$f"
-  echo "step $n: $st${pr:+ ($pr)}"
+  title=$(awk -F'|' -v n="$n" '/^## /{inplan = ($0 ~ /^## Plan/)} inplan && /^\|/ { id = $2; gsub(/^ +| +$/, "", id); if (id "" == n "") { gsub(/^ +| +$/, "", $3); print $3; exit } }' "$f")
+  [[ $pr =~ ([0-9]+)$ ]] && pr=${BASH_REMATCH[1]}
+  echo "step $n${title:+ $title}: $st${pr:+ (PR #$pr)}"
   ;;
 section | decision)
   f=$(mine) || die "no goal bound to this session"
@@ -205,13 +243,19 @@ section | decision)
   echo "$name: updated"
   ;;
 status)
+  all=0
+  [ "${1:-}" = --all ] && all=1 && shift
   f=${1:-}
   [ -n "$f" ] || f=$(mine) || f=''
   if [ -z "$f" ]; then
     shopt -s nullglob
-    files=("$dir"/*.md)
+    files=()
+    for g in "$dir"/*.md; do
+      [ $all = 1 ] || [[ $(status_of "$g") == IN_PROGRESS* || $(status_of "$g") == PAUSED* ]] || continue
+      files+=("$g")
+    done
     [ ${#files[@]} -gt 0 ] || {
-      echo "no goals in $dir"
+      if [ $all = 1 ]; then echo "no goals in $dir"; else echo "no open goals in $dir (--all lists every goal)"; fi
       exit 0
     }
     # lines, not words: the path may contain spaces

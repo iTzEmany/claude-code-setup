@@ -32,4 +32,14 @@ run "$t/small" x sleep 1
 wait
 order=$(for n in b x; do grep -h START "$t/$n.log" | cut -c4-11 | sed "s/$/ $n/"; done | sort | awk '{printf "%s", $2}')
 ck "$order" bx "waiters start in arrival order (FIFO)"
+rm -f "$t"/*.log
+run "$t/big" r echo first; wait; run "$t/big" r echo second; wait
+grep -q first "$t/r.log.1" && ! grep -q second "$t/r.log.1" && grep -q second "$t/r.log" && ! grep -q first "$t/r.log"; ck $? 0 "previous log kept in <log>.1"
+rm -f "$t"/*.log
+run "$t/small" a sleep 12; sleep 1
+run "$t/small" w sleep 1; sleep 1
+rm -f "$t"/claude-heavy.queue/*; sleep 3
+ls "$t"/claude-heavy.queue/*-* >/dev/null 2>&1; ck $? 0 "removed queue ticket is recreated while waiting"
+wait
+grep -q 'END exit 0' "$t/w.log"; ck $? 0 "waiter whose ticket vanished still runs"
 rm -rf "$t"; [ $fail -eq 0 ] && echo "watch-test: OK"; exit $fail

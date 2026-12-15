@@ -12,6 +12,7 @@
 # shortcut: quoted ; & | still split segments (grep -E "a|rm b" is denied); $(...) and backticks are not scanned; python -c / node -e / awk system()
 # writing files are not detected; `source x.sh` is allowed; MCP tools and ssh/adb remote commands are not guarded (the skill rules cover them). Upgrade if it bites.
 set -uo pipefail
+. "$(dirname "$(readlink -f "$0")")/../scripts/deny-count.sh" 2>/dev/null || deny_count() { :; }
 in=$(cat)
 sid=$(jq -r '.session_id // empty' <<<"$in" 2>/dev/null) || exit 0
 [ -n "$sid" ] || exit 0
@@ -23,6 +24,7 @@ touch -c "$m" 2>/dev/null # idle timeout: every judged call while armed refreshe
 nd_=${DETECTIVE_NOTES_DIR:-${HOME:+$HOME/.claude/detective}}
 notes=$(realpath -m -- "${nd_:-/nonexistent/detective-notes}") # no HOME and no env: nothing is allowed
 deny() {
+  deny_count detective-guard read-only
   jq -n '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"detective is read-only while investigating: propose it to the user as `! <command>`. The guard ends with `~/.claude/scripts/detective-mode.sh off` once the report is delivered or the case is abandoned or suspended."}}'
   exit 0
 }

@@ -2,6 +2,14 @@
 # Self-test for hooks/guard-processes.sh.
 set -u
 g=$(dirname "$(readlink -f "$0")")/../hooks/guard-processes.sh; fail=0
+dd=$(mktemp -d); export GUARD_DENY_FILE=$dd/state/d.tsv; mkdir -p "$dd/state"; : >"$GUARD_DENY_FILE"
+chk() { # chk <rule|none> <token> ; reads $GUARD_DENY_FILE then empties it
+  local n; n=$(wc -l <"$GUARD_DENY_FILE" 2>/dev/null || echo 0)
+  if [ "$1" = none ]; then [ "$n" -eq 0 ] || { echo "FAIL: allowed call counted ($1)"; fail=1; }
+  else [ "$n" -eq 1 ] && [ "$(awk -F'\t' 'NF==3 && $1 ~ /^[0-9-]+$/ {print $3}' "$GUARD_DENY_FILE")" = "$1" ] || { echo "FAIL: counter for $1: $(cat "$GUARD_DENY_FILE")"; fail=1; }
+    ! grep -q "$2" "$GUARD_DENY_FILE" || { echo "FAIL: command text in counter file"; fail=1; }; fi
+  : >"$GUARD_DENY_FILE"
+}
 t() { # t deny|ok <command>
   out=$(jq -n --arg c "$2" '{tool_input:{command:$c}}' | "$g")
   if [ "$1" = deny ]; then [ -n "$out" ] || { echo "FAIL (should deny): $2"; fail=1; }
@@ -42,5 +50,20 @@ t ok "kill $own"; t ok "kill -9 $own"; t ok "/bin/kill -s TERM $own"; t ok "sudo
 t deny "kill $fpid"; t deny "kill -9 $fpid"; t deny "sudo kill -s TERM $fpid"; t deny "echo hi; kill $own $fpid"
 t deny "kill -- -$fpid"; t deny "kill -9 -$fpid"; t deny "kill -TERM -$fpid"
 t ok 'kill 999999'; t ok 'kill -- -999999'; t ok 'kill %1'; t ok 'kill $!'; t ok 'kill -9 $VAR'; t ok 'kill $(pgrep x)'; t ok 'kill -l'
-kill $own $fpid 2>/dev/null
+
+: >"$GUARD_DENY_FILE"
+c() { jq -n --arg c "$1" --arg a "${2:-}" --argjson b "${3:-false}" '{agent_id:$a,tool_input:{command:$c,run_in_background:$b}}' | "$g" >/dev/null; }
+c 'pkill SECRETTOKEN'; chk kill-by-name SECRETTOKEN
+c 'sleep 999 # SECRETTOKEN'; chk long-sleep SECRETTOKEN
+c "$L # SECRETTOKEN"; chk unbounded-loop SECRETTOKEN
+c "$B # SECRETTOKEN" a1 true; chk bg-wait-loop SECRETTOKEN
+c "kill $fpid # SECRETTOKEN"; chk foreign-pid SECRETTOKEN
+c 'echo SECRETTOKEN'; chk none x
+kill $own $fpid 2>/dev/null; out=$(jq -n '{tool_input:{command:"pkill x"}}' | env -u HOME -u GUARD_DENY_FILE "$g"); rc=$?; { [ $rc -eq 0 ] && [ -n "$out" ]; } || { echo "FAIL: no HOME must still deny (rc=$rc)"; fail=1; }
+# missing helper: the hook still denies; symlinked hook finds the helper
+hd=$(mktemp -d); mkdir -p "$hd/hooks/lib" "$hd/scripts"; cp "$g" "$hd/hooks/"; cp "$(dirname "$g")/lib/strip-heredoc.awk" "$hd/hooks/lib/"
+out=$(jq -n '{tool_input:{command:"pkill x"}}' | "$hd/hooks/guard-processes.sh"); rc=$?; { [ $rc -eq 0 ] && [ -n "$out" ]; } || { echo "FAIL: missing helper must still deny (rc=$rc)"; fail=1; }
+rm -r "$hd"; : >"$GUARD_DENY_FILE"
+lt=$(mktemp -d); ln -s "$g" "$lt/guard-processes.sh"; jq -n '{tool_input:{command:"pkill x"}}' | "$lt/guard-processes.sh" >/dev/null; chk kill-by-name x; rm -r "$lt"
+rm -r "$dd"
 [ $fail -eq 0 ] && echo "guard-test: OK"; exit $fail

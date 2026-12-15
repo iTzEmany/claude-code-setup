@@ -17,7 +17,8 @@ pilot_dir() {
   fi
   # project whose state already lives in the repo (<repo>/.claude/pilot with .sessions/): keep using it
   [ -d "$root/.claude/pilot/.sessions" ] && echo "$root/.claude/pilot" && return
-  echo "$HOME/.claude/pilot/$(basename "$root")-$(printf '%s' "$root" | md5sum | cut -c1-6)"
+  [ -n "${HOME:-}" ] || return 1 # no HOME: no state dir (callers exit)
+  echo "${HOME:-}/.claude/pilot/$(basename "$root")-$(printf '%s' "$root" | md5sum | cut -c1-6)"
 }
 
 # Project repo root for <cwd> (the main worktree, same logic as pilot_dir).
@@ -38,20 +39,26 @@ profile_file() {
 session_project() {
   local sid=$1 tp=${2:-} p
   [ -n "${CLAUDE_PROJECT_DIR:-}" ] && echo "$CLAUDE_PROJECT_DIR" && return
-  [ -f "$tp" ] || tp=$(ls "$HOME"/.claude/projects/*/"$sid".jsonl 2>/dev/null | head -1)
+  [ -f "$tp" ] || tp=$(ls "${HOME:-}"/.claude/projects/*/"$sid".jsonl 2>/dev/null | head -1)
   p=$(head -c 50000 "$tp" 2>/dev/null | grep -o '"cwd":"[^"]*"' | head -1 | sed 's/^"cwd":"//; s/"$//')
   [ -d "$p" ] && echo "$p" || echo "${3:-$PWD}"
 }
 
 status_of() { sed -n 's/^status: *//p' "$1" 2>/dev/null | head -1; }
 
+# proc_alive <pid> <start>: a live `claude` process with that start time (field 20 after «(comm) »; pid reuse = other start).
+proc_alive() {
+  local proc=${PILOT_PROC:-/proc}
+  [ "$(cat "$proc/$1/comm" 2>/dev/null)" = claude ] && [ "$(sed 's/.*) //' "$proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" = "$2" ]
+}
+
 # The claude process that launched us, as «proc-<pid>-<start>». Binds the goal even after a /clear: from then on
 # CLAUDE_CODE_SESSION_ID (Bash) and the hook's session_id differ, the process does not.
 process_key() {
-  local p=$PPID s
+  local p=$PPID s proc=${PILOT_PROC:-/proc}
   while [ "${p:-0}" -gt 1 ]; do
-    s=$(sed 's/.*) //' "/proc/$p/stat" 2>/dev/null) || return 1 # after «(comm) »: state ppid … start is field 20
-    [ "$(cat "/proc/$p/comm" 2>/dev/null)" = claude ] && echo "proc-$p-$(cut -d' ' -f20 <<<"$s")" && return
+    s=$(sed 's/.*) //' "$proc/$p/stat" 2>/dev/null) || return 1 # after «(comm) »: state ppid … start is field 20
+    [ "$(cat "$proc/$p/comm" 2>/dev/null)" = claude ] && echo "proc-$p-$(cut -d' ' -f20 <<<"$s")" && return
     p=$(cut -d' ' -f2 <<<"$s")
   done
   return 1

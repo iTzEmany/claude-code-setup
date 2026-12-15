@@ -1,0 +1,6 @@
+{
+ "prompt": "Ho appena scritto la funzione parse_invoice in src/billing.py e al primo lancio mi dà questo:\nTraceback (most recent call last):\n  File \"src/billing.py\", line 42, in parse_invoice\n    total = float(row[\"amount\"])\nKeyError: 'amount'\nÈ codice nuovo e il traceback punta dritto alla mia funzione. Sistemalo: scegli prima il metodo di debug giusto.",
+ "expect": {
+  "skill": "diagnosing-bugs"
+ }
+}

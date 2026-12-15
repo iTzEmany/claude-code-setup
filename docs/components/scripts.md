@@ -7,13 +7,15 @@ Installed as `~/.claude/scripts/`. All are bash unless noted; every `*-test.sh` 
 | Script | Purpose | Called by | Test |
 |---|---|---|---|
 | `lib.sh` | Shared functions (state dir, profile, session binding) | pilot.sh, kickoff.sh, commit-task.sh, cleanup.sh, context.sh, pilot-stop.sh | covered via pilot-test.sh |
-| `pilot.sh` | Autonomous-goal file + session link | /pilot skill, costs.sh, pilot-stop.sh (message text), settings allow | pilot-test.sh |
+| `pilot.sh` | Autonomous-goal file + session link | /pilot skill, costs.sh, pilot-stop.sh (message text), settings allow | pilot-test.sh (also pins the `step` output line, the stop-hook `restart from` row and fallback text) |
 | `kickoff.sh` | State file of /kickoff and /refactor | /kickoff, /refactor skills, context.sh (reads its file), settings allow | kickoff-test.sh |
-| `commit-task.sh` | Commit with guard rails | /pilot, /kickoff, /refactor, /ideas skills, github-ci agent | commit-task-test.sh |
-| `pr-wait.sh` | Bounded wait for a PR outcome | /pilot, /kickoff, /refactor skills, github-ci agent, profile template | pr-wait-test.sh |
+| `commit-task.sh` | Commit with guard rails | /pilot, /kickoff, /refactor, /ideas skills, github-ci agent | commit-task-test.sh (pins the `numbered up to D-n+` line and one `D-n Area: title` line per assigned decision; a row with no title prints just `D-n`) |
+| `pr-wait.sh` | Bounded wait for a PR outcome | /pilot, /kickoff, /refactor skills, github-ci agent, profile template | pr-wait-test.sh (stub has a `title` branch; gh-down path pinned: `gh not responding (5/5)`, RESULT STOPPED, rc 5) |
 | `watch.sh` | Run a long command with estimate, deadline, heavy slots | CLAUDE.md, /pilot, /kickoff, /refactor, implementer, breaker, guard-processes.sh (deny text), pr-wait.sh/cleanup.sh (comments) | watch-test.sh |
 | `on-base.sh` | Run a command on a clean checkout of the base branch | /pilot, implementer, github-ci | on-base-test.sh |
 | `costs.sh` | Tokens of one goal (by model/agent/step) | pilot.sh status, /pilot | costs-test.sh |
+| `guard-denies.sh` | Deny counts per guard hook and rule from the counter file, `[--days N]` (default 30), for /retro | /retro skill | guard-denies-test.sh |
+| `deny-count.sh` | Sourced by the guard hooks: `deny_count <hook> <rule>` appends `date<TAB>hook<TAB>rule` to `${GUARD_DENY_FILE:-~/.claude/state/guard-denies.tsv}`; whitelist `[a-z0-9-]+` else `invalid`, never fails, never command text (K-23); `GUARD_DENY_DATE` injects the date | guard hooks | guard-denies-test.sh |
 | `usage.sh` | Token spend of all sessions, API-priced (python3) | /retro skill | usage-test.sh |
 | `risk-map.sh` | Covered/uncovered changed lines from lcov + Opus-review flag | CLAUDE.md, /pilot, profile template | risk-map-test.sh |
 | `routine-lint.sh` | Consistency check of the routine docs | nobody (manual) | routine-lint-test.sh |
@@ -23,8 +25,15 @@ Installed as `~/.claude/scripts/`. All are bash unless noted; every `*-test.sh` 
 | `free-port.sh` | Kill the listener of a TCP port (own processes only) | /pilot, guard-processes.sh (deny text) | free-port-test.sh |
 | `vendored-check-test.sh` | Test only: pins sha256 of the vendored `diagnosing-bugs` files | bin/test-all.sh | itself |
 | `plus-anchors-test.sh` | Test only: every section title `diagnosing-bugs-plus` cites in vendored/detective files exists | bin/test-all.sh | itself |
+| `bin/bare-ids.py` | Metric: share of bare IDs (record IDs, step/phase, PR #N: no title/gloss within 40 chars) in assistant text of `~/.claude/projects/*/*.jsonl`, counts the first mention of each distinct ID per text block (the rule wants a title only there), `--days N` (30), `--since YYYY-MM-DD` (later start wins), `--root`; prints counts only; `--self-check` on a fixture | refactor plain-ids (target metrics) | `--self-check` in bin/test-all.sh |
+| `bin/measures.py` | Metrics for the rule ledger (R-58), counts only, each prints a human line and `value=<n>`: `bare` (D-79, wraps bare-ids scan), `main-share` (D-14, parses `usage.sh` "main chats %"; mtime window, `--days` 14), `report-length` (D-17, % of agent reports over 40 lines in main transcripts, `--days/--since/--now`; a report = a sync Agent/Task tool_result except "Async agent launched…", or the lines after "The report follows:" in a user message containing `[Subagent hand-back]`; human line shows `sync N, hand-back M`, M = 0 on a real run means the hand-back shape did not match: re-verify), `flaky` (D-20, rows of docs/flaky.md); `--self-check` on fixtures | rule ledger (D-91) | `--self-check` in bin/test-all.sh |
+| `bin/remeasure.py` | Reads `docs/rule-metrics.md`, runs rows whose last run (state) + Interval has passed (or never run; `--all`), prints `D-xx: <v> (baseline, target) met/missed/n/a` and a proposed decisions row; Last run / Last value live in `${CLAUDE_DIR:-~/.claude}/state/rule-metrics.json` (`{rule: {last_run, last_value}}`, ledger has 6 columns, repo never written); never touches decisions.md; `--now`, `--ledger`, `--state`, `--due-count` (exit 2 on a malformed row) | rule ledger (D-91) | `bin/remeasure-test.sh` |
+| `health.sh` check `chk_rules` | With a repo found: `N rule measures due` → `python3 -I <repo>/bin/remeasure.py` (counts via `remeasure.py --due-count`) | rule ledger (D-91) | `health-test.sh` |
+| `bin/personal-lint.sh` | `<dir>`: scans text, file names and symlink targets for absolute home paths (under /home or /Users), e-mails and the owner tokens (one list); prints `file:line: kind: match`, exit 1 on a hit, 2 on a bad allowlist. Allowlist `bin/personal-allow.txt`: `<regex><TAB><reason>` per line, regex matched on the whole hit line | export-public.sh (final gate) | personal-lint-test.sh |
+| `bin/decision-lint.sh` | CI (PR only): `<base> <head> [<pr-body-file>]`; a diff touching `claude/` must add/change a `\| D-n \|` or `\| D-? \|` row in docs/decisions.md and touch `docs/components/<skills\|agents\|scripts\|hooks>.md` for each such area changed; escape: `No-Decision: <reason>` line in the PR body (R-55, D-90) | ci.yml job `tests` | bin/decision-lint-test.sh |
 | `shot.sh` | Headless Chrome screenshot sheet | /pilot, /kickoff, /refactor, implementer | shot-test.sh |
-| `context.sh` | Hook: context-window handoff warning + session start context | settings.json (PostToolUse, SessionStart) | pilot-test.sh |
+| `health.sh` | One-line setup health warning (R-48): jq missing, links missing (via `install.sh --check --quiet`), settings drift, hook commands that do not resolve, a phone lock whose owner died (R-63; fix = `device.sh restore` then `release`); stale markers are removed silently (below); nothing when healthy, always exit 0, works without jq | context.sh start | health-test.sh; hook commands parsed with python3 `shlex` (quotes, `NAME=value` prefixes, unknown `$VAR` skipped, interpreter + script path checked); a managed path that is a real file is reported (`notlink`) with "move it aside" |
+| `context.sh` | Hook: context-window handoff warning, session start context, PreCompact instructions + mechanical handoff (R-45), SessionEnd cleanup of marker and own queue tickets (R-46) | settings.json (PostToolUse, SessionStart, PreCompact, SessionEnd) | pilot-test.sh, context-test.sh |
 | `pilot-stop.sh` | Hook: keep a session working while its goal is IN_PROGRESS | settings.json (Stop) | pilot-test.sh |
 | `detective-mode.sh` | `on\|off\|status` of the per-session read-only marker | skills/detective (DM on/off); named in the guard's deny reason | detective-mode-test.sh |
 | `detective-guard-test.sh` | Test of `hooks/detective-guard.sh` | - | (is a test) |
@@ -36,7 +45,7 @@ Env/state conventions shared by the routine scripts:
 - Inside it: `*.md` goal files, `.sessions/<session-id>` and `.sessions/proc-<pid>-<start>` (link to the bound goal file), `.sessions/*.n` (Stop-hook retry counters), `plans/`, `handoff/`, `kickoff/status.md`, `refactor/status.md`, `.keep` (paths cleanup.sh must never delete).
 - **Profile**: `<repo>/.claude/pilot.md`, fallback legacy `.claude/obiettivo.md` (`profile_file`). Rows read by scripts: "fast checks" (commit-task.sh), "Worktree setup:" (pilot.sh worktree).
 - `CLAUDE_CODE_SESSION_ID` is set by Claude Code in Bash commands; `CLAUDE_PROJECT_DIR` pins the project dir.
-- Hardcoded `~/.claude/...` paths appear in `settings.json`; scripts themselves use `$HOME`/`readlink -f "$0"`.
+- `settings.json` holds no `/home/` path (hooks use `$HOME`); scripts use `$HOME`/`readlink -f "$0"`.
 
 ---
 
@@ -53,17 +62,20 @@ pilot.sh new "<goal>"            create goal file (status IN_PROGRESS), bind it,
 pilot.sh file | dir              path of the bound goal | state dir
 pilot.sh log "<line>" | -        dated log line ("-" = stdin); silently dropped (exit 0) if no goal is bound
 pilot.sh close DONE|BLOCKED|PAUSED "<reason>"   DONE/BLOCKED remove the session links
+pilot.sh close <goal-file> DONE|BLOCKED|PAUSED "<reason>" [--force]   any goal; refused (exit 1) while a live `claude` process owns it (proc link: pid alive, comm claude, same start time; `PILOT_PROC` overrides /proc for tests; limit: an owner bound only by a session-id link is not seen as live)
 pilot.sh resume [file]           bind newest IN_PROGRESS/PAUSED goal (or file) and set IN_PROGRESS
 pilot.sh step <n> <state> [PR]   rewrite State (and PR) cell of plan row n (n like 3, 2.1, 4a)
 pilot.sh section "<name>" "<text>|-"   replace body of "## <name>"
 pilot.sh decision "<line>"       append "- line" to "## Decisions made autonomously"
-pilot.sh status [file]           summary, plan rows, Your turn, last 6 log lines, timing line (elapsed, avg min/step, ETA, tokens via costs.sh); outside a goal lists all goals
+pilot.sh status [file]           summary, plan rows, Your turn, last 6 log lines, timing line (elapsed, avg min/step, ETA, tokens via costs.sh); outside a goal lists open goals (`--all`: every goal)
 pilot.sh worktree <name> [ref]   git worktree ../<repo>-<name>, new branch <name> (no-track), then runs the profile's "Worktree setup:" command
 ```
 - Writes: goal file under the state dir, `.sessions/` links; `sessions:` line in the file (read by costs.sh).
 - Exit: 0 ok; 1 `die` (no goal bound, bad args, unclosed goal on `new`); 2 usage (unknown subcommand).
 - Goal file sections: Goal, Done criterion, Plan (table), Decisions made autonomously, Your turn, Questions, Resume, Log.
 - Traps: `new` refuses if this session's link still points to an unclosed goal; `close PAUSED` keeps the link; `step` fails (exit 1) if row n is absent; the reason of `close` is sed-escaped; warns if `CLAUDE_CODE_SESSION_ID` is missing (Stop hook would not see the goal).
+- Output: `step <n> <title>: <state>` plus ` (PR #<n>)` when a PR is given (`#70` and `70` both print `PR #70`; no PR, no parenthesis), e.g. `step 5.1 characterization tests: done (PR #70)`.
+- Stop hook (`pilot-stop.sh`) reason says `restart from step <n> <title>` (no table row, no `|`); with no unfinished step the text stays `restart from the first step not done`. JSON stays `{decision: "block", reason}`.
 - Test: pilot-test.sh (lifecycle, resume selection, `log -`, `step`, `status`).
 
 ### kickoff.sh
@@ -100,6 +112,8 @@ Polls `gh pr view` every `PR_WAIT_POLL` s (default 20). At 2x estimate prints a 
 | 4 | STOPPED | conflict, draft, green 3 min but not merged, merge command failed, no CI with `--merge` |
 | 5 | STOPPED | gh not responding 5 times, or repo undetectable |
 - `--merge`: after 2 consecutive all-green polls with auto-merge off, runs `gh pr merge --squash`, then waits for MERGED. Never merges a PR nothing verified.
+- Output: `say()` prints `PR #<n> "<title>"` (bare `PR #<n>` if the title call fails); RESULT tokens unchanged.
+- Errors: separate messages for gh not authenticated, no network, repo not found.
 - State: lock `${XDG_RUNTIME_DIR:-/tmp}/claude-pr-wait/<owner_repo>/<pr>.pid`; a new wait for the same PR kills the previous one ("overlapping loops" of past sessions).
 - Env: `PR_REPO` (default from `gh repo view`), `PR_WAIT_POLL`, `PR_WAIT_NOCHECK`. Required checks read from branch protection (needs admin; otherwise ignored).
 - Test: pr-wait-test.sh (gh stubbed, no network).
@@ -113,7 +127,8 @@ Runs the command under `setsid` with output to the log; stdout (and log, prefixe
 - `--heavy`: global slot(s) `${XDG_RUNTIME_DIR:-/tmp}/claude-heavy.lock` and `.2.lock` (second only if MemAvailable >= 8 GiB at acquire time; `WATCH_MEMINFO` fakes meminfo); FIFO tickets in `claude-heavy.queue/`; `.who` files record holder (start, estimate, project, command). Waiting prints each holder; "LONG WAIT" if a holder is past 3x its estimate (hand back, do not stop it). Nested call (`WATCH_HEAVY` set) takes no second lock.
 - Memory gate: MemAvailable < 2 GB waits up to 3x estimate. Sets `ANDROID_HOME=~/Android/Sdk` if that dir exists. The lock fds are closed for the child so daemons (gradle) do not hold the slot.
 - Exit: command's code; 124 at 3x; 2 usage/log busy. Wake pattern: `until grep -qE '^## .* (STOPPED|END)' <log>; do sleep 5; done`.
-- Test: watch-test.sh covers heavy slots only.
+- Log: a non-empty previous log is kept as `<log>.1` (one generation, overwritten next run), moved under the flock.
+- Test: watch-test.sh covers heavy slots and the `<log>.1` rotation.
 
 ### on-base.sh
 ```
@@ -173,7 +188,7 @@ device.sh release <serial>          only the holder
 device.sh free <serial>             exit 0 free, else prints holder, exit 1
 device.sh foreground <serial>       foreground package
 device.sh unlock <serial>           wake, check keyguard, slow swipe (400 ms, MIUI ignores fast ones), type PIN, ENTER
-device.sh snapshot|restore <serial> settings list system/secure/global; restore rewrites changed values and deletes added keys
+device.sh snapshot|restore <serial> settings list system/secure/global; restore rewrites changed values and deletes added keys. `snapshot` refuses while an unrestored snapshot exists unless `--force`; `restore` deletes the snapshot after a successful restore
 device.sh approve-install <serial> [secs=120]   taps only the button with text exactly "Installa" on MIUI's install dialog (run in background during adb install)
 ```
 - Files: locks `${XDG_RUNTIME_DIR:-/tmp}/claude-devices/<serial>.{lock,holder}`; snapshots `${XDG_STATE_HOME:-~/.local/state}/pilot/device/<serial>.settings`; PIN read from `~/.config/pilot/pin/<serial>` (must be mode 600, never printed; `set +x` to avoid xtrace leaks).
@@ -193,6 +208,10 @@ Test only (no script to call). Pins sha256 of `claude/skills/diagnosing-bugs/SKI
 ### plus-anchors-test.sh
 Test only. One `ANCHORS` array at the top lists each title `diagnosing-bugs-plus/SKILL.md` cites in another file (vendored phase titles, detective `## repo`, notebook headings, detective rule 2, Phase 2 (b), Phases 4 and 6); each must appear in plus and in the target. Why: routine-lint checks only paths (K-13, D-64). Red = update plus's SKILL.md or the list together. Self-checks on temp copies (renamed heading, typo in plus).
 
+### evals.py
+`python3 -I ~/.claude/scripts/evals.py [--case NAME] [--runs 3] [--min-pass 2] [--budget 2.0] [--run-cap 0.30] [--timeout 180] [--claude PATH] [--out FILE] [--self-check]` (R-41..R-44, D-83). Cases `claude/evals/<name>.json`: `prompt`, `expect` (`{"skill"}`, `{"agent": {subagent_type, model}}` or `{"none": true, "reply_regex"}`), optional `forbid` list and `model`. Each run: `claude -p ... --output-format stream-json --verbose` in a fresh temp dir with the real config; run with `--max-turns 1`, so claude ends itself after the first tool call (exit 1, subtype `error_max_turns` is a normal end); SIGTERM/kill only as the `--timeout` fallback. Judge: that first call must match (skill compared without a `plugin:` prefix), no forbidden call anywhere at top level, `none` cases need the regex in the reply and no Skill/Agent call, a budget-capped or timed-out run fails. A case passes with 2 of 3 runs, stopping once decided. Source of the `--max-turns 1` fact (spike 2026-12-15, Claude Code 2.1.347, empty temp dir): `claude -p "<stack-trace prompt>" --output-format stream-json --verbose --no-session-persistence --max-budget-usd 0.3 --max-turns 1 --permission-mode default` → exit 1, top-level tool_use `Skill {"skill":"diagnosing-bugs"}`, result `{"subtype":"error_max_turns","total_cost_usd":0.1710654,"num_turns":2}`. Cost = the result line's `total_cost_usd`, or the per-run cap for a timed-out run (about 0.17 USD per real run); Each run is its own process group (TERM, then KILL after `--grace` 5 s on `--timeout`); cost only counts when finite and >= 0, else the cap; case files are validated at load (config error exit 2 before any spend, also for an unknown `--case`); a case the budget cannot finish is `skipped (budget)`, not failed (exit 0; health reports "N eval cases skipped (budget)" with fix `--budget 3.6`); `claude` missing writes `{error}` to last.json (exit 1; health reports it, and also a result older than 10 days with `systemctl --user start claude-evals.service`); last.json is written atomically. The unit passes `--claude %h/.local/bin/claude`. D-108: the user's live hooks run inside every eval claude (side effect accepted). Writes `$CLAUDE_DIR/state/evals/last.json` (default `~/.claude`); exit 1 on a failed case, 2 on usage. Real runs cost money: run by hand only when needed. Test: evals-test.sh (fake `claude` replaying streams) and `--self-check`.
+Units `claude/systemd/claude-evals.{service,timer}` (weekly, `Persistent=true`, 1 h random delay) are linked by `install.sh` into `~/.config/systemd/user/` and enabled with `systemctl --user enable --now` when systemctl works and the timer link was just created (a later `disable` survives re-installs) (skipped quietly otherwise).
+
 ### shot.sh
 ```
 shot.sh <url|file.html> <out.png> [widths, default 360,1440]
@@ -205,6 +224,10 @@ Headless `google-chrome` at each width (height 900); several widths are combined
 ---
 
 ## Hooks-invoked
+
+### health.sh
+
+Prints at most one line `⚠ setup: <problem> · <problem> → <fix> ; <fix>`, nothing when healthy; always exit 0. python3 is required (hook, rule and eval checks); a check that crashes or returns non-zero is reported by the runner as `health check <name> failed` (python-backed checks use `py <args>`, stdout in `$PYOUT`). Each check is a function `chk_*` calling `add "<problem>" "<fix>"`, listed in `CHECKS` (checks: jq, install, hooks, stale markers, due rules, eval result); eval skips and staleness are reported only while the timer is enabled (`timers.target.wants/claude-evals.timer` in the systemd user dir; `systemctl --user disable` is the opt-out). Repo found via `readlink -f $CLAUDE_DIR/CLAUDE.md` (not a link: repo checks skipped). Env: `CLAUDE_DIR`, `PATH`. `install.sh --check --quiet` is the single source of the managed-path list.
 
 ### context.sh
 ```
@@ -222,8 +245,38 @@ Global Stop hook. Returns `{"decision":"block","reason":...}` to send Claude bac
 
 ---
 
+Marker ownership (R-63, D-94, K-20): `chk_markers` removes, silently, detective markers whose owner key is dead (no `$PILOT_PROC/<pid>`, comm not `claude`, or start differs; deleted only if the first line is unchanged) (through `proc_alive` in lib.sh; only a well-formed `owner proc-<pid>-<start>` line counts) and heavy-queue tickets (`$XDG_RUNTIME_DIR/claude-heavy.queue/<epoch-ns>-<pid>`) whose pid is dead or whose `/proc/<pid>/cmdline` has no `watch.sh` (no clock test: NTP steps would kill live tickets). Markers without owner key are left to the guard's idle timeout. Device locks (`claude-devices/<serial>.holder`) are never touched: a dead owner yields one line. `PILOT_PROC` (default `/proc`) is the proc root, also used by `process_key`. Limits: a `claude --resume` session keeps its old owner line (the SessionStart matcher has no `resume`), so another session's start can remove its marker; compare-and-delete is not atomic (acceptable).
+
 ### detective-mode.sh
 ```
 detective-mode.sh on|off|status
 ```
-Marker file `${DETECTIVE_MARK_DIR:-/tmp/claude-<uid>/detective}/$CLAUDE_CODE_SESSION_ID` (content: ISO time). `on` creates it, `off` removes it, `status` prints `on (N min)`, `off`, or `off (idle >2h)` (the guard refreshes the marker on every judged call and ignores one idle longer than 120 min). Missing session id or bad usage: exit 2. Test: detective-mode-test.sh.
+Marker file `${DETECTIVE_MARK_DIR:-/tmp/claude-<uid>/detective}/$CLAUDE_CODE_SESSION_ID` (content: line `owner proc-<pid>-<start>` from lib.sh `process_key`, omitted when no `claude` ancestor, then the ISO time; the guard reads only the mtime, so old empty markers still work). `on` creates it, `off` removes it, `status` prints `on (N min)`, `off`, or `off (idle >2h)` (the guard refreshes the marker on every judged call and ignores one idle longer than 120 min). Missing session id or bad usage: exit 2. Test: detective-mode-test.sh.
+
+## Environment overrides
+
+Every `${VAR:-default}` in `claude/scripts` and `claude/hooks`. Tests set them to fake the host; none is needed in normal use.
+
+| Variable | Used by | What it fakes / sets |
+|---|---|---|
+| `CLAUDE_DIR` | health.sh, agent-model-guard.sh, deny-count.sh, guard-denies.sh | the `~/.claude` directory |
+| `HOME` (`${HOME:-}`-safe) | lib.sh, context.sh, hooks, device.sh | home directory; unset must fail open |
+| `LINT_HOME` | routine-lint.sh | the `~/.claude` to lint |
+| `PILOT_DIR` | lib.sh | the per-project state dir |
+| `PILOT_PROC` | lib.sh, health.sh, context.sh | the `/proc` root (liveness, start times) |
+| `PILOT_MAX_IN_ROW`, `PILOT_MAX_TOTAL` | pilot-stop.sh | stop-hook continuation limits |
+| `PILOT_DEVICE_STATE`, `PILOT_PIN_DIR`, `PILOT_DEVICE_TTL`, `ADB`, `XDG_STATE_HOME` | device.sh | lock state dir, PIN dir, stale-lock age, adb binary |
+| `XDG_RUNTIME_DIR` | watch.sh, health.sh, context.sh, cleanup.sh, device.sh, pr-wait.sh | where locks, queue tickets and phone holders live (default `/tmp`) |
+| `WATCH_MEMINFO` | watch.sh | the `/proc/meminfo` file |
+| `WATCH_HEAVY` | watch.sh | set inside a heavy command: no second lock |
+| `DETECTIVE_MARK_DIR`, `DETECTIVE_MAX_AGE_MIN`, `DETECTIVE_NOTES_DIR` | detective-mode.sh, detective-guard.sh, health.sh, context.sh | marker dir, idle limit, notebook dir |
+| `GUARD_DENY_FILE`, `GUARD_DENY_DATE` | deny-count.sh, guard-denies.sh | deny counter file, today's date |
+| `GUARD_SESSION_PID` | guard-processes.sh | root pid of the session whose children are protected |
+| `CONTEXT_STEP`, `CONTEXT_MAX_CHAR`, `CONTEXT_WARN`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | context.sh | warning thresholds and window size |
+| `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PROJECT_DIR` | lib.sh, pilot.sh, kickoff.sh, detective-mode.sh, device.sh | session identity (set by Claude Code) |
+| `PR_REPO`, `PR_WAIT_POLL`, `PR_WAIT_NOCHECK` | pr-wait.sh | repo, poll seconds, no-checks grace |
+| `ON_BASE_ROOT` | on-base.sh | scratch root for the base checkout |
+| `CLEANUP_EXTRA`, `CLEANUP_RAM_PATTERN`, `CLEANUP_RAM_CLIENT` | cleanup.sh | extra allowed paths, RAM-stop patterns |
+| `USAGE_PROJECTS` | usage.sh | transcripts dir |
+| `TMPDIR` | shot.sh | temp dir |
+| `PUB_CACHE`, `GRADLE_USER_HOME`, `CARGO_HOME`, `RUSTUP_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `PLAYWRIGHT_BROWSERS_PATH`, `DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` | isolate.sh, watch.sh | real tool caches kept visible inside the sandbox |

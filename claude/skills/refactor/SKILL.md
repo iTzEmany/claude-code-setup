@@ -63,17 +63,16 @@ Each round: **prepare**, **ask**, **write**. `<name>` is a short slug of the ref
 6. In FILE: `mode: <types> — <scope> — <name>` at the top of "Resume".
 
 ### 1. Scan → `docs/refactor/<name>/analysis.md`
-**Prepare** (parallel subagents, each with one area of the scope and a report ≤ 40 lines in the finding format below):
+**Prepare** (parallel subagents, each with one area of the scope and a report ≤ 40 lines in the finding format of the `analysis.md` skeleton in `templates.md`):
 - the **Scan** of each chosen type in `types.md`, split by area of the scope when large.
-- Finding format: `F-NN · area · title · where (file:line or screen) · proof (measure or excerpt ≤ 2 lines) · harm · impact H/M/L · risk H/M/L · cost S/M/L · one-line proposal`.
 
-**Write** `analysis.md`: scope and baseline measures on top; findings by priority (high impact and low cost first; high risk lowers priority when tests are missing); 2–3 lines of summary per area. F-NN IDs are never reused.
+**Write** `analysis.md` (skeleton in `templates.md`): scope and baseline measures on top; findings by priority (high impact and low cost first; high risk lowers priority when tests are missing); 2–3 lines of summary per area. F-NN IDs are never reused.
 
-**Ask**: show the 10 most important findings in chat (≤ 15 lines) and ask whether the diagnosis fits, with "manca qualcosa che ti dà fastidio" among the options: what the user adds becomes a finding (with a targeted scan if needed).
+**Ask**: show the 10 most important findings in chat (≤ 15 lines, one line each: `F-NN title — harm`) and ask whether the diagnosis fits, with "manca qualcosa che ti dà fastidio" among the options: what the user adds becomes a finding (with a targeted scan if needed).
 
 ### 2. Goals and untouchables → `analysis.md` ("Choices"), decisions file
 - **Features first**, if chosen: its **Goals** in `types.md`.
-- **Ask**: which findings to tackle (multi-select per area, at most 4 per question, recommended first); the target (code quality, speed, accessibility, look, ease of adding features); how bold (touch-ups | restructure by parts | rewrite a module); what is **not** touched (public APIs, saved data formats, URLs, screens, behavior users know, dependencies); constraints (no new dependencies, compatibility with versions or devices, timing). For each chosen finding with several possible solutions, ask which.
+- **Ask**: which findings to tackle (multi-select per area, options `F-NN title`, at most 4 per question, recommended first); the target (code quality, speed, accessibility, look, ease of adding features); how bold (touch-ups | restructure by parts | rewrite a module); what is **not** touched (public APIs, saved data formats, URLs, screens, behavior users know, dependencies); constraints (no new dependencies, compatibility with versions or devices, timing). For each chosen finding with several possible solutions, ask which.
 - **Write**: findings chosen, deferred (with why) and dropped; untouchables; every choice in the decisions file.
 
 ### 3. Direction → `analysis.md` ("Target"), `docs/mockups/<name>/`
@@ -95,4 +94,4 @@ Each round: **prepare**, **ask**, **write**. `<name>` is a short slug of the ref
 1. **Check**: every chosen finding sits in a step; every phase has criteria with a command; every mockup is approved and recorded; untouchables are in the decisions file; no open choice that `/pilot` would have to make alone.
 2. **Commit** documents and mockups (and what the **Closing** of a chosen type adds) in the profile's mode: branch `docs/refactor-<name>` from `origin/<base>`, PR and `~/.claude/scripts/pr-wait.sh --merge <pr> <CI estimate>` in background (existing remote); in local mode just the commit; commit via `~/.claude/scripts/commit-task.sh` so `D-?` gets numbered. Message `docs: refactor plan <name>`.
 3. `KR close`.
-4. **Final message** (short, Italian): findings found and chosen; mockups (absolute paths); phases added; decisions taken in autonomy; missing skills with install command; next step: a new chat in the project folder with `/pilot phase N`.
+4. **Final message** (short, Italian, per the global "say what it is" rule): findings found and chosen; mockups (absolute paths); phases added; decisions taken in autonomy; missing skills with install command; next step: a new chat in the project folder with `/pilot phase N`.

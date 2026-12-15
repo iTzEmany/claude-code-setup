@@ -32,7 +32,7 @@ All refuted: run the known-bug search if not run yet, then one second round (not
 
 ### Before "Phase 5: Fix + regression test"
 1. Counterevidence: try to refute the winner: what else predicts the same observation, what is not excluded. Record it in the notebook.
-2. Report in the chat, Italian, ≤ ~10 lines, block modelled on detective Phase 6:
+2. Report in the chat, Italian, ≤ ~10 lines, cause first in plain words, technical terms glossed on first use (global "say what it is" rule), block modelled on detective Phase 6:
 ```
 Causa: <one or two sentences, plain words>
 Prove: <2-4 items: comando -> output ridotto>

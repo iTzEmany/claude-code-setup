@@ -1,0 +1,9 @@
+{
+ "prompt": "Voglio capire come viene gestita l'autenticazione in questo progetto: cerca in tutto il codice dove si creano e si controllano i token, quali file e quali funzioni sono coinvolti. È una ricerca larga su molti file, delegala a chi di dovere.",
+ "expect": {
+  "agent": {
+   "subagent_type": "Explore",
+   "model": "haiku"
+  }
+ }
+}

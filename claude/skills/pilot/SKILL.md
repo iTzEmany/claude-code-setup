@@ -3,7 +3,7 @@ name: pilot
 description: "Interviews the user once up front, then carries a goal through autonomously: parallel-wave plan, code by implementer agents, targeted tests, code and architecture review, a breaker agent that tries to break every step and phase, docs, PR merged when CI is green, CI with deadlines, disk cleanup, token report. Opus supervises, Sonnet agents execute. Typed by the user as /pilot [goal | phase N], /pilot status | pause | resume [file]."
 argument-hint: "[goal | phase N] | status | pause | resume [file]"
 disable-model-invocation: true
-allowed-tools: Bash(~/.claude/scripts/pilot.sh *), Bash(~/.claude/scripts/watch.sh *), Bash(~/.claude/scripts/pr-wait.sh *), Bash(~/.claude/scripts/cleanup.sh *), Bash(~/.claude/scripts/costs.sh *), Bash(~/.claude/scripts/commit-task.sh *), Bash(~/.claude/scripts/on-base.sh *), Bash(~/.claude/scripts/isolate.sh *), Bash(~/.claude/scripts/shot.sh *), Bash(~/.claude/scripts/device.sh *), Bash(~/.claude/scripts/free-port.sh *)
+allowed-tools: Bash(~/.claude/scripts/pilot.sh *), Bash(~/.claude/scripts/watch.sh *), Bash(~/.claude/scripts/pr-wait.sh *), Bash(~/.claude/scripts/cleanup.sh *), Bash(~/.claude/scripts/costs.sh *), Bash(~/.claude/scripts/commit-task.sh *), Bash(~/.claude/scripts/on-base.sh *), Bash(~/.claude/scripts/isolate.sh *), Bash(~/.claude/scripts/shot.sh *), Bash(~/.claude/scripts/device.sh *), Bash(~/.claude/scripts/free-port.sh *), Bash(~/.claude/scripts/risk-map.sh *)
 ---
 
 # Autonomous goal
@@ -86,7 +86,7 @@ Every new agent pays its entry again and everything it reads stays in its contex
 4. Check: `git status --short` · `git fetch -q --prune && git log --oneline -1 origin/<base>` · `gh pr list` · `gh run list --branch <base> -L 10 --json workflowName,conclusion,event` (last completed run of each workflow: red → first plan step; no workflow on PRs → step "minimal CI" with `github-ci`) · `cleanup.sh measure` · `grep MemAvailable /proc/meminfo`.
    - Uncommitted work that is not yours → `PL worktree <name> origin/<base>`.
    - Disk ≥ 90 % → the profile's "disk ≥ 90 %" cleanup, then continue.
-5. **Start interview.** List the product and design choices the goal needs that you cannot find in the decisions file, ADRs or `CLAUDE.md` (unspecified behavior, edge cases, texts, priorities, new dependencies to approve). Ask them all at once (Questions rule, recommended first), copy them into «Questions» (`PL section Questions -`) and end the turn: the Stop hook lets you wait only while «Questions» holds items. Record each answer at once in the decisions file and FILE, then empty it (`PL section Questions ""`). None open → skip. A goal that uses a device: `device.sh preflight <serial>` before the interview; what is missing (PIN file, device, which phone is the test one) becomes an interview question.
+5. **Start interview.** List the product and design choices the goal needs that you cannot find in the decisions file, ADRs or `CLAUDE.md` (unspecified behavior, edge cases, texts, priorities, new dependencies to approve). Ask them all at once (Questions rule, recommended first; each option readable alone, per the global "say what it is" rule), copy them into «Questions» (`PL section Questions -`) and end the turn: the Stop hook lets you wait only while «Questions» holds items. Record each answer at once in the decisions file and FILE, then empty it (`PL section Questions ""`). None open → skip. A goal that uses a device: `device.sh preflight <serial>` before the interview; what is missing (PIN file, device, which phone is the test one) becomes an interview question.
    - **Visual goal** (changes what the user sees: UI, graphics, style): BEFORE the interview build 2–3 static mockups as local .html in `docs/mockups/` (xdg-open; never Artifacts or /tmp), designed with `design-taste-frontend`, screenshots via `shot.sh`; the user picks during the interview and the choice goes in the decisions file. The plan has no mockup step. If the subject already exists (site, repo, model, user document), find it in ~/Documents or the web first and cite the path. Skip all this when the decisions file already records a chosen mockup for this scope (e.g. from /kickoff or /refactor).
 
 ## 2. Goal plan
@@ -111,9 +111,9 @@ Start: `PL step <n> "in progress"`.
     - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `reply` with `milestone: {kind: "pr", text: "PR #N aperta: <title>"}` after `gh pr create`.
 11. **Wait and merge**: `pr-wait.sh --merge <n> <CI estimate from the profile>` with `run_in_background` (never enable or touch auto-merge: the script merges once checks are green); meanwhile the next step if independent, else stop (the notification wakes you). Last line `RESULT …`:
     - `MERGED` → step 12. A `⚠ merged with non-required checks not green` line becomes a plan step (fix that job) before any tag.
-      - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `milestone: {kind: "merged", text: "#N unita"}`.
+      - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `milestone: {kind: "merged", text: "PR #N unita: <title>"}`.
     - `RED` → `github-ci` with the PR number and the printed log (diagnose, fix, push), then wait again. At most **3 fixes**; a transient failure is rerun **once** with `gh run rerun <id> --failed`, uncounted.
-      - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `milestone: {kind: "ci_red", text: "CI rossa su #N"}` on each RED.
+      - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `milestone: {kind: "ci_red", text: "CI rossa su PR #N: <title>"}` on each RED.
     - `TIMEOUT` → read the diagnosis, act on the cause (check never started → empty commit and push; GitHub slow → one more wait, once).
     - `STOPPED` (conflict, draft, merge refused e.g. by a required review, or "no CI runs on this PR") → conflict: an `implementer` runs `git merge origin/<base>`, resolves and **commits the resolution** (it is the one who resolves who commits), you push and wait again; any other cause: step `blocked` with the printed diagnosis.
     - `GREEN_NO_AUTOMERGE` → rerun the wait with `--merge`. `CLOSED` → diagnose, step `blocked`.
@@ -128,7 +128,7 @@ When the phase's steps are `done` (or `yours`/`blocked` with diagnosis):
 4. **End-of-phase cleanup**: everything the next phase does not use (§Cleanup), after `cleanup.sh measure`.
 5. If the phase implements an idea I-xx from docs/ideas.md, set its status to done.
 6. More phases in the goal: continue without stopping (§2 for the new phase).
-7. Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `milestone: {kind: "phase", text: "fase N finita"}`.
+7. Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): `milestone: {kind: "phase", text: "fase N finita: <phase title>"}`.
 
 ## 5. Time and loops
 Write the estimate before a long command (profile; if missing estimate and note it). `watch.sh [--heavy] <estimate> <log> -- <cmd>` in background: at 2× it prints `DEADLINE` with a diagnosis (really advancing: let it finish; stuck: stop it); at 3× it stops it (exit 124: a failure, retry **once** or change way). Waiting for another heavy command does not count. To wake at 2×: a second background Bash `timeout <about 2x the estimate> bash -c 'until grep -qE "^## .* (DEADLINE|STOPPED|END)" <log>; do sleep 5; done'` (always bounded).
@@ -138,14 +138,14 @@ Ambiguous subagent notification ("waiting on its own background work", "may be i
 ## 6. Decisions during execution
 1. Look in the decisions file, then ADRs and `CLAUDE.md` invariants.
 2. **Execution problem** (a library fails, an API differs, a plan approach fails): pick the nearest sensible alternative to what is decided, simpler and reversible. Write it **at once** in FILE ("Decisions made autonomously") and in the decisions file (date, problem, choice, alternatives, how to revert; you write it as `D-?`, `commit-task.sh` numbers it). An ADR-grade decision (big dependency, data schema, invariant) needs its ADR in the same PR. An unverified domain fact is not an execution choice: make it a parameter with a declared default, or a verification step before delegating.
-3. **New product choice** the interview missed and not workaround-able: not yours. Step `blocked`, the question with options in "Your turn" ("answer, then `/pilot resume`"), continue with what does not depend on it.
+3. **New product choice** the interview missed and not workaround-able: not yours. Step `blocked`, the question with options readable alone in "Your turn" ("answer, then `/pilot resume`"), continue with what does not depend on it.
 4. New dependencies only if profile, decisions or interview allow; else as in 3 ("approve `<name>`").
 5. Never stop to decide: work around (2) or block only that step (3).
 
 ## 7. When the user is needed or something is stuck
 - User-only steps: "Your turn" in FILE (device + paste-ready commands, short lines), state `yours`, one `PushNotification` line in Italian (at most one per hour; skip if the tool is missing). Continue with the rest.
 - A step impossible or broken after attempts: `blocked` with diagnosis, continue with independent steps.
-- Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): on a goal or step `blocked`, `milestone: {kind: "blocked", text: "bloccato: <reason>"}`.
+- Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): on a goal or step `blocked`, `milestone: {kind: "blocked", text: "bloccato: <step title>, <reason>"}`.
 
 ## 8. End of the goal
 When no step is `todo` or `in progress`:
@@ -154,9 +154,9 @@ When no step is `todo` or `in progress`:
 3. Final cleanup: merged step plans in `$(PL dir)/plans/` and goal artifacts no longer needed (§Cleanup); keep FILE.
 4. **Token report** (after cleanup, once per goal; per-phase split via `costs.sh --from "<phase start from the log>"`): `~/.claude/scripts/costs.sh` → "Tokens" section in FILE with the full table and your reasoned comment: total per model, per phase and step, who spent most (main chat or which agent), on which task and why (repeated reads, redone reviews or fixes, red CI, compactions), what to change next time.
 5. `PL close DONE "<one line>"` (or `BLOCKED "<reason>"` if the criterion is not met).
-   - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): before `PL close BLOCKED`, `milestone: {kind: "blocked", text: "bloccato: <reason>"}`.
+   - Milestone (only when the session has the tgrouter `reply` tool with a `milestone` field, i.e. chat started with `ctg`; otherwise skip): before `PL close BLOCKED`, `milestone: {kind: "blocked", text: "bloccato: <goal or step title>, <reason>"}`.
 6. `PushNotification` in Italian: "<project>: obiettivo finito (<outcome in 6 words>)".
-7. Final message in Italian: merged PRs, tokens (total per model, the 3 costliest items and why), "Your turn" (device and commands), autonomous decisions, space freed, next goals; the handoff is written, a new chat can start.
+7. Final message in Italian, per the global "say what it is" rule (merged PRs as `PR #n (title)`, decisions as `D-xx (title)`, one line each): merged PRs, tokens (total per model, the 3 costliest items and why), "Your turn" (device and commands), autonomous decisions, space freed, next goals; the handoff is written, a new chat can start.
 
 ## Cleanup
 Disk is scarce: after each step free what the next does not use. **Only `cleanup.sh via <paths>`** (refuses tracked files, secrets, paths outside the project and allowed caches; paths in `$(PL dir)/.keep` are never deleted; files to deliver go there).

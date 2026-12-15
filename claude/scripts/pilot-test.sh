@@ -30,6 +30,7 @@ inside() {
   out=$(stop_out sess-a)
   expect "IN_PROGRESS: blocks" '[ "$(jq -r .decision <<<"$out")" = block ]'
   expect "the reason cites the file and the next step" 'jq -r .reason <<<"$out" | grep -qF "$f" && jq -r .reason <<<"$out" | grep -q "write the test"'
+  expect "reason pins the in-progress row as printed" 'jq -r .reason <<<"$out" | grep -qF "restart from step 1 write the test and update" && ! jq -r .reason <<<"$out" | grep -qF "| 5m |"'
   P section "Your turn" "- [ ] check device" >/dev/null
   out=$(stop_out sess-a)
   expect "Your turn non-empty: still blocks" '[ "$(jq -r .decision <<<"$out")" = block ]'
@@ -74,11 +75,24 @@ next: step 2" >/dev/null
   P step 3b done >/dev/null; P step 1.9.1 done >/dev/null
   expect "step accepts 3b and 1.9.1" 'grep -qE "^\| 3b \| lettered \| \| 5m \| done" "$f" && grep -qE "^\| 1.9.1 \| dotted \| \| 5m \| done" "$f"'
   expect "step 1 does not hit 1.9.1" 'grep -q "^| 1.9.1 | dotted | | 5m | done" "$f" && grep -q "| in progress |" "$f"'
+  expect "step prints the title for 3b and 1.9.1" '[ "$(P step 3b done)" = "step 3b lettered: done" ] && [ "$(P step 1.9.1 done)" = "step 1.9.1 dotted: done" ]'
+  expect "step prints PR #70 for a bare 70" '[ "$(P step 3b done 70)" = "step 3b lettered: done (PR #70)" ]'
+  expect "step PR forms: PR 70, PR#9, URL" '[ "$(P step 3b done "PR 70")" = "step 3b lettered: done (PR #70)" ] && [ "$(P step 3b done PR#9)" = "step 3b lettered: done (PR #9)" ] && [ "$(P step 3b done https://github.com/o/r/pull/9)" = "step 3b lettered: done (PR #9)" ]'
+  printf '\n## Elsewhere\n| 4z | outside | | 5m | todo | | |\n' >>"$f"
+  expect "step ignores a row outside the Plan" '! P step 4z done 2>/dev/null && grep -q "^| 4z | outside | | 5m | todo" "$f"'
+  sed -i '/^| 4z /d;/^## Elsewhere$/d' "$f"
   sed -i '/^| 3b /d; /^| 1.9.1 /d' "$f"
-  P step 1 done "#70" >/dev/null
+  sed -i '/^| 2 | second/a |8.10| ten | | 5m | todo | | |\n| 8.1 | one | | 5m | todo | | |' "$f"
+  P step 8.1 done >/dev/null
+  expect "step 8.1 does not hit 8.10 (string compare)" 'grep -q "^|8.10| ten | | 5m | todo" "$f" && grep -q "^| 8.1 | one | | 5m | done" "$f"'
+  sed -i '/^|8.10| /d; /^| 8.1 /d' "$f"
+  out=$(P step 1 done "#70")
+  expect "step prints its line" '[ "$out" = "step 1 write the test: done (PR #70)" ]'
   expect "step updates state and PR of row 1" 'grep -qE "^\| 1 \| write the test \| \| 5m \| done \| #70 \|" "$f"'
   expect "step leaves row 2 alone" 'grep -qE "^\| 2 \| second \| 1 \| 5m \| todo \| \| \|" "$f"'
   expect "step on a missing row fails" '! P step 9 done 2>/dev/null'
+  P step 2 done >/dev/null; out=$(stop_out sess-a); P step 2 todo >/dev/null
+  expect "all steps done: fallback text" 'jq -r .reason <<<"$out" | grep -qF "restart from the first step not done and"'
   out=$(P status)
   expect "status shows the timing line" 'grep -qE "^Start .* elapsed .*avg .* min/step · 1 steps left · ETA .* · tokens " <<<"$out"'
 
@@ -100,7 +114,44 @@ next: step 2" >/dev/null
   expect "close DONE writes special characters" 'grep -qF "status: DONE — all green & merged in a/b" "$f"'
   out=$(stop_out sess-a)
   expect "DONE: lets it stop and drops the link" '[ -z "$out" ] && [ ! -e "$PILOT_DIR/.sessions/sess-a" ]'
-  expect "status lists the goals" 'CLAUDE_CODE_SESSION_ID= "$here/pilot.sh" status | grep -q "DONE"'
+  expect "status --all lists the goals" 'CLAUDE_CODE_SESSION_ID= "$here/pilot.sh" status --all | grep -q "DONE"'
+
+  # close any goal / status filter: fresh dir, fake /proc
+  export PILOT_DIR=$T/anyclose PILOT_PROC=$T/fp
+  mkdir -p "$PILOT_DIR/.sessions" "$T/fp/4242" "$T/fp/4343"
+  printf '4242 (claude) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 777 19\n' >"$T/fp/4242/stat"
+  echo claude >"$T/fp/4242/comm"
+  g1=$PILOT_DIR/g-live.md g2=$PILOT_DIR/g-dead.md g3=$PILOT_DIR/g-old.md g4=$PILOT_DIR/g-blk.md
+  for g in "$g1" "$g2"; do printf 'status: IN_PROGRESS\nupdated: x\n\n## Log\n- start\n' >"$g"; done
+  printf 'status: DONE — a\n' >"$g3"; printf 'status: BLOCKED — b\n' >"$g4"
+  echo "$g1" >"$PILOT_DIR/.sessions/proc-4242-777"
+  echo "$g2" >"$PILOT_DIR/.sessions/proc-9999-1"
+  out=$(P close g-live.md DONE "r" 2>&1); r=$?
+  expect "live owner: refused, exit 1, unchanged" '[ $r -eq 1 ] && grep -q "live session (pid 4242); use --force" <<<"$out" && grep -q "^status: IN_PROGRESS" "$g1"'
+  P close "$g2" DONE "gone" >/dev/null
+  expect "dead owner: closed in one command, link dropped" 'grep -q "^status: DONE — gone" "$g2" && [ ! -e "$PILOT_DIR/.sessions/proc-9999-1" ]'
+  echo "$g2" >"$PILOT_DIR/.sessions/proc-4242-778" # same pid, other start time
+  printf 'status: IN_PROGRESS\n' >"$g2"; rm "$PILOT_DIR/.sessions/proc-4242-777"; echo "$g2" >"$PILOT_DIR/.sessions/proc-4242-1"
+  P close g-dead.md BLOCKED "stale" >/dev/null 2>&1
+  expect "same pid, different start: treated as dead" 'grep -q "^status: BLOCKED — stale" "$g2"'
+  echo "$g1" >"$PILOT_DIR/.sessions/proc-4242-777"
+  P close g-live.md PAUSED "forced" --force >/dev/null
+  expect "--force closes a live owner's goal" 'grep -q "^status: PAUSED — forced" "$g1"'
+  printf 'status: IN_PROGRESS\n' >"$g2"
+  out=$(P status); n=$(grep -c . <<<"$out")
+  expect "status default: only open goals (2 of 4)" '[ "$n" -eq 2 ] && grep -q g-live <<<"$out" && grep -q g-dead <<<"$out"'
+  out=$(P status --all); n=$(grep -c . <<<"$out")
+  expect "status --all: every goal (4)" '[ "$n" -eq 4 ]'
+  # explicit close of another goal keeps this session's own binding
+  gx=$PILOT_DIR/g-x.md; gy=$PILOT_DIR/g-y.md
+  printf 'status: IN_PROGRESS\n' >"$gx"; printf 'status: IN_PROGRESS\n' >"$gy"
+  echo "$gx" >"$PILOT_DIR/.sessions/sess-a"; echo "$gy" >"$PILOT_DIR/.sessions/sess-y"
+  P close g-y.md DONE "other" >/dev/null
+  expect "explicit close of another goal keeps own links, drops the target's" '[ -f "$PILOT_DIR/.sessions/sess-a" ] && [ ! -e "$PILOT_DIR/.sessions/sess-y" ]'
+  out=$(P close 2>&1); r=$?
+  expect "close with no args: usage error" '[ $r -ne 0 ] && grep -q "^pilot: usage: pilot.sh close" <<<"$out"'
+  unset PILOT_PROC
+  export PILOT_DIR=$T/cycle
 
   # worktree from HEAD of the current branch + profile setup
   g=$T/repo; mkdir -p "$g/.claude" && git -C "$g" init -q -b main && git -C "$g" -c user.email=a@b -c user.name=t commit -q --allow-empty -m i

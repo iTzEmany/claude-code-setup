@@ -26,13 +26,14 @@ Purpose: carries one goal to merged PRs autonomously after a single up-front int
 - Hooks involved: Stop (`pilot-stop.sh`, keeps the chat working while status is IN_PROGRESS, lets it stop only with non-empty `## Questions`), `agent-model-guard.sh`, `guard-processes.sh`.
 - State: goal file in `~/.claude/pilot/<project>-<hash>/` (Resume, Questions, Your turn, plan, log, `plans/`, `reports/`, `.keep`); project profile `.claude/pilot.md`; docs `docs/action-plan.md`, `docs/decisions.md`, `docs/handoff.md`, `docs/gotchas.md`, `docs/flaky.md`.
 - Outputs: merged PRs, decisions rows `D-?` (numbered by `commit-task.sh`), `docs/handoff.md`, token report, Italian final message and push notification.
+- Chat output (final messages, milestones, findings, ideas, reports): IDs and steps carry a short title per the global "say what it is" rule; behavior and tokens unchanged.
 
 ## kickoff
 Purpose: round-by-round interview that writes the documents `/pilot` runs on. Each round: prepare (research in subagents), ask, write.
 - Rounds: 0 start (folder, existing code map, idea) · 1 goal and users · 2 requirements (R-xx) · 3 constraints and scope · 4 stack (verified versions) · 5 look (2-3 mockups, only with UI) · 6 architecture and risks · 7 process and autonomy (writes profile, `CLAUDE.md`, `CODING_STANDARDS.md`) · 8 plan and handoff · 9 skills and automations (via `find-skills`) · 10 repo setup (commit, CI via `github-ci`, skeleton via `implementer`).
 - Feature mode (`feature <desc | I-xx>`): rounds 0, 2, 3, 4, 5, 6, 8, 10 only; adds a phase to an existing plan; an idea card becomes `in development`.
 - Agents: Explore (haiku), general-purpose (haiku research, sonnet mockups, opus for large architecture draft), implementer, github-ci. Skills: `design-taste-frontend`, `find-skills`.
-- Scripts: `kickoff.sh` (state: start, status, close, new). Templates: `claude/skills/kickoff/templates.md` (document formats, decisions table).
+- Scripts: `kickoff.sh` (state: start, status, close, new). Templates: `claude/skills/kickoff/templates.md` (document formats, decisions table, `analysis.md` and `features.md` skeletons; titles in IDs, legend line under each H1). Glossary of internal terms: `claude/skills/kickoff/glossary.md` (live at `~/.claude/skills/kickoff/glossary.md`).
 - State: kickoff file (Resume, Unwritten answers) outside the repo (inferred: same `~/.claude/pilot/` area); outputs in the project `docs/` and `docs/mockups/`.
 
 ## refactor
@@ -56,8 +57,8 @@ Purpose: when the user is out of ideas. Reads vision, requirements, decisions an
 - Agents: Explore (haiku), three general-purpose (one haiku, two sonnet). Script: `commit-task.sh` (only if the user asks to commit). Ranked lists use ids B/G/N.
 
 ## retro
-Purpose: retrospective on a session or on many sessions, proposing changes to the agent environment (navigation, automated checks, coding standards, CLAUDE.md size, tool economy, no-ops, information access). Starts with `writing-for-agents`; for token spend uses `usage.sh --days N` and compares with the baseline in `docs/decisions.md`. Outputs: ranked candidates in chat.
-Source: third-party, vendored with local edits — Matt Pocock, https://github.com/mattpocock/skills `skills/engineering/retro/` (MIT), upstream change of 2026-12-04. Local differences (2 lines, checked 2026-12-12): points to `usage.sh --days N` and the memory baseline; step-1 wording. Updating from upstream: reapply those lines.
+Purpose: retrospective on a session or on many sessions, proposing changes to the agent environment (navigation, automated checks, coding standards, CLAUDE.md size, tool economy, no-ops, information access). Starts with `writing-for-agents`; runs `guard-denies.sh --days 30` for guard hooks; for token spend uses `usage.sh --days N` and compares with the baseline in `docs/decisions.md`. Outputs: ranked candidates in chat.
+Source: third-party, vendored with local edits — Matt Pocock, https://github.com/mattpocock/skills `skills/engineering/retro/` (MIT), upstream change of 2026-12-04. Local differences (3 lines, checked 2026-12-15): points to `usage.sh --days N` and the memory baseline; step-1 wording; the `guard-denies.sh --days 30` step (D-92). Updating from upstream: reapply those lines.
 
 ## diagnosing-bugs
 Six phases: build a tight feedback loop (the core), reproduce and minimise, hypothesise, instrument, fix with regression test, cleanup. Redacts secrets. `/pilot` uses `diagnosing-bugs-plus` for an unexplained red. Bundled: `scripts/hitl-loop.template.sh`.
