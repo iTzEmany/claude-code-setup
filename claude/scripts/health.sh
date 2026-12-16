@@ -82,11 +82,6 @@ chk_markers() {
     # compare-and-delete: skip if rewritten meanwhile (not atomic: a rewrite between the re-read and rm is lost; acceptable)
     proc_alive "$pid" "$st" || { [ "$(head -1 "$m")" = "$c" ] && rm -f "$m"; }
   done
-  for t in "${XDG_RUNTIME_DIR:-/tmp}/claude-heavy.queue"/*; do # ticket «<epoch-ns>-<pid of watch.sh>»: keep only while that pid runs watch.sh (no clock test: NTP steps)
-    [ -e "$t" ] || continue
-    pid=${t##*-}
-    tr '\0' ' ' <"$proc/$pid/cmdline" 2>/dev/null | grep -q 'watch\.sh' || rm -f "$t"
-  done
   for t in "${XDG_RUNTIME_DIR:-/tmp}/claude-devices"/*.holder; do # never touched: the phone may need a restore first
     [ -f "$t" ] || continue
     read -r pid _ <"$t"; [ -d "$proc/${pid:-x}" ] && continue
@@ -113,6 +108,15 @@ if n: print("F"+",".join(n))
 k=sum(1 for c in d.get("cases",[]) if isinstance(c,dict) and c.get("skipped"))
 if k: print("S%d"%k)'
 
+chk_units() { # unit files are symlinks into the repo: a pull that changes them needs a daemon-reload
+  local timer=${SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/systemd/user}/timers.target.wants/claude-evals.timer sc=${SYSTEMCTL:-systemctl}
+  [ -e "$timer" ] && command -v "$sc" >/dev/null 2>&1 || return 0
+  case $(timeout 2 "$sc" --user show claude-evals.service claude-evals.timer -p NeedDaemonReload --value 2>/dev/null) in
+    *yes*) add "evals unit changed on disk" "systemctl --user daemon-reload" ;;
+  esac
+  return 0
+}
+
 chk_evals() { # last weekly behaviour-eval run (R-44): failed cases, an error result, budget skips, or no run for 10+ days
   local f=$CLAUDE_DIR/state/evals/last.json l timer
   [ -f "$f" ] && command -v python3 >/dev/null 2>&1 || return 0
@@ -129,7 +133,7 @@ chk_evals() { # last weekly behaviour-eval run (R-44): failed cases, an error re
   return 0
 }
 
-CHECKS=(chk_jq chk_install chk_hooks chk_markers chk_rules chk_evals)
+CHECKS=(chk_jq chk_install chk_hooks chk_markers chk_rules chk_evals chk_units)
 for c in "${CHECKS[@]}"; do "$c" 2>/dev/null || add "health check ${c#chk_} failed" "bash -x $(printf %q "$0")"; done
 
 if [ "${#problems[@]}" -gt 0 ]; then

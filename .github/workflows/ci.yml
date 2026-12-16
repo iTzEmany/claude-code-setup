@@ -24,6 +24,7 @@ jobs:
       - name: Self-tests
         run: bin/test-all.sh
       - name: Public export check
+        if: hashFiles('bin/export-public.sh') != ''  # the public copy has no exporter
         run: bin/export-public.sh --check
       - name: Install check (fresh HOME)
         run: |

@@ -5,7 +5,7 @@
 #                      modelSettings[<model>].autoCompactWindow, else autoCompactWindow, else 400000.
 #   context.sh precompact  PreCompact: prints compaction instructions (K-18: always exit 0, never a block decision) and writes a mechanical
 #                      handoff/<sid>.md to <sid>.mechanical.md, never over the model's <sid>.md (R-45, D-84).
-#   context.sh end     SessionEnd: removes this session's detective marker and the heavy-queue tickets of its own watch.sh (R-46, D-97).
+#   context.sh end     SessionEnd: removes this session's detective marker (R-46, D-97); heavy-queue tickets are judged only by watch.sh.
 #   context.sh start   SessionStart startup|compact|clear: always says «reply in Italian», the Telegram status and the health.sh line (if any); after
 #                      compact|clear it also puts back the handoff and the IN_PROGRESS goal.
 # Handoffs live in <project state dir>/handoff/<session>.md (lib.sh). An error never blocks anything.
@@ -95,6 +95,7 @@ $um"
     mkdir -p -m 700 "$hdir" 2>/dev/null
     printf '%s\n' "${txt:0:4000}" >"$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f" 2>/dev/null
     rm -f "$f.tmp" 2>/dev/null
+    find "$hdir" -maxdepth 1 -type f -name '*.mechanical.md' ! -name "$sid.mechanical.md" -mtime +7 -delete 2>/dev/null # prune old mechanical handoffs only
   ) 2>/dev/null
   ;;
 end)
@@ -103,17 +104,6 @@ end)
   *) exit 0 ;; # clear/resume: the claude process lives on, its marker and queue waiters stay
   esac
   rm -f "${DETECTIVE_MARK_DIR:-/tmp/claude-$(id -u)/detective}/$sid"
-  # tickets carry only the pid of watch.sh: remove those whose watch.sh descends from this claude process; none when claude is not found
-  key=$(process_key) && cpid=${key#proc-} && cpid=${cpid%%-*} || exit 0
-  for t in "${XDG_RUNTIME_DIR:-/tmp}"/claude-heavy.queue/*; do
-    [ -e "$t" ] || continue
-    p=${t##*-}
-    for _ in $(seq 40); do
-      [[ $p =~ ^[0-9]+$ ]] && [ "$p" -gt 1 ] || break
-      [ "$p" = "$cpid" ] && { rm -f "$t"; break; }
-      p=$(sed 's/.*) //' "${PILOT_PROC:-/proc}/$p/stat" 2>/dev/null | cut -d' ' -f2)
-    done
-  done
   ;;
 post)
   [ -z "$(jq -r '.agent_id // empty' <<<"$input")" ] || exit 0 # main chat only, not subagents

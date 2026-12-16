@@ -42,4 +42,18 @@ rm -f "$t"/claude-heavy.queue/*; sleep 3
 ls "$t"/claude-heavy.queue/*-* >/dev/null 2>&1; ck $? 0 "removed queue ticket is recreated while waiting"
 wait
 grep -q 'END exit 0' "$t/w.log"; ck $? 0 "waiter whose ticket vanished still runs"
+rm -f "$t"/*.log
+# one judge: an older ticket whose pid is alive but not watch.sh is dropped; one whose pid runs watch.sh is respected
+export PILOT_PROC=$t/fp; mkdir -p "$PILOT_PROC/777" "$PILOT_PROC/778"
+printf 'sleep\0' >"$PILOT_PROC/777/cmdline"; printf 'bash\0/x/watch.sh\0true\0' >"$PILOT_PROC/778/cmdline"
+Q=$t/claude-heavy.queue
+run "$t/small" a sleep 5; sleep 1
+: >"$Q/1000-777"; : >"$Q/1001-778"
+run "$t/small" w sleep 1; sleep 3
+[ ! -e "$Q/1000-777" ]; ck $? 0 "stale ticket (pid alive, not watch.sh) removed"
+[ -e "$Q/1001-778" ]; ck $? 0 "ticket of a live watch.sh kept"
+sleep 4; grep -q START "$t/w.log"; ck $? 1 "waiter stays behind the live watch.sh ticket"
+rm -f "$Q/1001-778"; wait
+grep -q 'END exit 0' "$t/w.log"; ck $? 0 "waiter runs once the older ticket is gone"
+unset PILOT_PROC
 rm -rf "$t"; [ $fail -eq 0 ] && echo "watch-test: OK"; exit $fail

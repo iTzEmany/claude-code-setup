@@ -78,10 +78,11 @@ link_all() {
   done < <(managed)
   [ -d "$backup" ] && echo "originals moved to $backup"
   [ -e "$DST/settings.json" ] || cp "$SRC/settings.json" "$DST/settings.json"
-  # weekly behaviour evals timer (R-44); enabled only when its link was just created, so a later
-  # `systemctl --user disable` survives re-installs; quiet skip when systemd user is unavailable (CI)
-  if [ -n "$new_timer" ] && [ -n "$SYSTEMCTL" ] && command -v "$SYSTEMCTL" >/dev/null 2>&1; then
-    "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 && "$SYSTEMCTL" --user enable --now claude-evals.timer >/dev/null 2>&1 || true
+  # weekly behaviour evals timer (R-44): daemon-reload on every install (a pull may have changed a unit; links hide that from systemd);
+  # enabled only when its link was just created, so a later `systemctl --user disable` survives; quiet skip without systemd user (CI)
+  if [ -n "$SYSTEMCTL" ] && command -v "$SYSTEMCTL" >/dev/null 2>&1; then
+    timeout 10 "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || true
+    [ -n "$new_timer" ] && { "$SYSTEMCTL" --user enable --now claude-evals.timer >/dev/null 2>&1 || true; }
   fi
   check
 }

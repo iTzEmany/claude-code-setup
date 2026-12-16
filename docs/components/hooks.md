@@ -14,7 +14,7 @@ Source: `claude/hooks/` (4 scripts) and the `hooks` block of `claude/settings.js
 | PostToolUse | - | `hooks/telegram-mirror.py` | 15 s | yes | Telegram mirror (external) |
 | SessionStart | `startup\|compact\|clear` | `scripts/context.sh start` | 10 s | no | Italian + Telegram status; restore handoff/goal |
 | PreCompact | `manual\|auto` | `scripts/context.sh precompact` | 10 s | no | print compaction instructions; write a mechanical handoff (R-45, D-84) |
-| SessionEnd | - | `scripts/context.sh end` | 5 s | no | remove the session's detective marker and its own heavy-queue tickets (R-46, D-97) |
+| SessionEnd | - | `scripts/context.sh end` | 5 s | no | remove the session's detective marker (R-46, D-97); queue tickets are judged only by watch.sh |
 | PreToolUse | `Bash` | `hooks/guard-processes.sh` | 5 s | no | block endless waits and foreign kills |
 | PreToolUse | `Bash`, `Edit\|Write\|NotebookEdit` | `hooks/detective-guard.sh` | 5 s | no | read-only guard while detective mode is on |
 | PreToolUse | `Agent` | `hooks/agent-model-guard.sh` | 5 s | no | block agent launches that would run on Opus |
@@ -86,7 +86,7 @@ Allows the stop when: project has its own `.claude/hooks/pilot-stop.sh` (or lega
 - SessionStart first runs `health.sh` (before any jq code) and appends its one-line warning, if any, to the message. Without jq (R-49) the hooks that need it fail open (`context.sh` exits 0 and does nothing): then the health line `jq missing` is printed as plain stdout (added as context) so the failure is not silent.
 - PreCompact (K-18): always exit 0, never exit 2 or a `decision` block. Stdout (exit 0) is the compaction instructions (about 400 chars, cap 10,000), printed before anything can fail. It then writes `handoff/<sid>.mechanical.md` (dir mode 700, file 600; never the model's `<sid>.md`, whatever its age): header `# Mechanical handoff (PreCompact <trigger>, <time>)`, open goal/kickoff file, branch, `git status --short` head 20 (`GIT_OPTIONAL_LOCKS=0 timeout 3`), last typed user message (string or `text` items; task-notification/command lines skipped; last 2 MB of the transcript, 1,500 chars), 4,000 chars in all. `start` with source `compact` injects the model file if present plus the mechanical one.
 - Every subcommand ignores a `session_id` that is not `[A-Za-z0-9_-]+` (it builds file paths).
-- SessionEnd: only for `reason` logout, prompt_input_exit or other (on clear/resume the process lives on: nothing is touched). Removes `$DETECTIVE_MARK_DIR/<sid>` and the `claude-heavy.queue` tickets whose watch.sh pid descends (ppid chain in `$PILOT_PROC`) from the ending claude process; if that process is not found, tickets are skipped (health.sh drops dead ones at next start). Never touches device locks; no network or git. Needs jq (without it, it does nothing).
+- SessionEnd: only for `reason` logout, prompt_input_exit or other (on clear/resume the process lives on: nothing is touched). Removes `$DETECTIVE_MARK_DIR/<sid>` only; heavy-queue tickets are not touched (watch.sh drops tickets whose pid no longer runs watch.sh). Never touches device locks; no network or git. Needs jq (without it, it does nothing).
 - Hook JSON in, `hookSpecificOutput` out; never blocks. Details in [scripts.md](scripts.md#contextsh).
 
 ## External hook: telegram-mirror.py

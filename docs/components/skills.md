@@ -14,6 +14,7 @@ The routine skills (pilot, kickoff, refactor, ideas, retro) and `detective` are 
 | `diagnosing-bugs` | model or user (no `disable-model-invocation`) | none; triggered by "diagnose", "debug this", broken/slow reports |
 | `diagnosing-bugs-plus` | model or user (no `disable-model-invocation`) | none; triggered by regressions, suspected dependencies, flaky or non-evident bugs, unexplained /pilot red, detective handoff |
 | `writing-for-agents` | model or user | none; triggered when editing skills, `AGENTS.md`, `CLAUDE.md` |
+| `reading-documents` | model or user | none; triggered when a task needs a .docx/.pptx/.xlsx/.xls/.msg/.epub/.html or long text-only PDF |
 
 ## pilot
 Purpose: carries one goal to merged PRs autonomously after a single up-front interview. Opus supervises, Sonnet agents execute.
@@ -73,6 +74,9 @@ Requirements R-30–R-40; decisions D-59–D-64.
 ## writing-for-agents
 Style guide for documents agents read (skills, `CLAUDE.md`): context pointers, the two loads, branches. Companion `SKILL-MECHANICS.md` covers frontmatter and invocation. Used by `retro`, `refactor` docs type.
 Source: third-party, vendored unmodified — Matt Pocock, https://github.com/mattpocock/skills `skills/productivity/writing-for-agents/` (MIT), upstream change of 2026-08-19; `SKILL.md` and `SKILL-MECHANICS.md` byte-identical on 2026-12-12 (upstream `agents/openai.yaml` not vendored). Do not edit: local rules go in `claude/CLAUDE.md`.
+
+## reading-documents
+Converts office and other text documents to Markdown with `markitdown` (microsoft/markitdown, MIT) before reading them: `Read` cannot open .docx/.pptx/.xlsx/.xls/.msg. Install (not done by install.sh): `uv tool install 'markitdown[docx,pptx,xlsx,xls,pdf,outlook]'` (measured 2026-12-15: v0.1.10, 288 MB). Document extras only: no image captioning, OCR or audio transcription, which call web services (image: an OpenAI-style client; audio: Google's unofficial speech API, `_transcribe_audio.py`). Images stay with `Read`, audio with local `trascrivi.sh`.
 
 ## Legacy
 `skills/obiettivo/` legacy wrappers: retired 2026-12-12 (no project cites them; D-30). The legacy profile name `.claude/obiettivo.md` is still read by `lib.sh`.

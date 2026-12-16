@@ -60,6 +60,12 @@ for bad in '../victim' 'a/b' $'a\nb' '../../esc'; do
 done
 [ -e "$T/victim" ] || { echo "FAIL: victim removed"; fail=1; }
 [ -z "$(find "$T" -name 'esc*' -o -name '*mechanical.md' -newer "$H" | head -1)" ] || { echo "FAIL: file escaped"; fail=1; }
+# prune: mechanical handoffs older than 7 days go, fresh ones and model handoffs stay
+HD=$PILOT_DIR/handoff; : >"$HD/oldm.mechanical.md"; : >"$HD/oldx.md"; : >"$HD/oldx.used.md"; : >"$HD/freshm.mechanical.md"
+: >"$HD/recentm.mechanical.md"; touch -d "3 days ago" "$HD/recentm.mechanical.md"
+touch -d 2020-01-01 "$HD/oldm.mechanical.md" "$HD/oldx.md" "$HD/oldx.used.md"
+bash "$C" precompact <<<"$in" >/dev/null
+[ ! -e "$HD/oldm.mechanical.md" ] && [ -e "$HD/freshm.mechanical.md" ] && [ -e "$HD/recentm.mechanical.md" ] && [ -e "$HD/oldx.md" ] && [ -e "$HD/oldx.used.md" ] && [ -e "$HD/s1.mechanical.md" ] || { echo "FAIL: mechanical prune"; fail=1; }
 # broken inputs: exit 0, no decision, instructions still printed
 out=$(bash "$C" precompact <<<"garbage {"); chk $? 0 "garbage exit"; chkbad "$out" garbage
 out=$(bash "$C" precompact </dev/null); chk $? 0 "empty exit"; chkbad "$out" empty
@@ -71,7 +77,7 @@ chmod 500 "$PILOT_DIR/handoff"
 out=$(bash "$C" precompact <<<"$(jq -nc --arg c "$R" '{session_id:"s3",cwd:$c}')"); chk $? 0 "unwritable exit"; chkbad "$out" unwritable
 chmod 700 "$PILOT_DIR/handoff"
 
-# end: only this session's marker and own tickets; device locks untouched
+# end: only this session's marker, tickets untouched; device locks untouched
 # fake process tree: claude 100 -> bash 200 -> watch.sh 300 ; foreign claude 101 -> watch.sh 301
 mkp() { mkdir -p "$PILOT_PROC/$1"; echo "$2" >"$PILOT_PROC/$1/comm"; echo "$1 ($2) S $3 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1234 0" >"$PILOT_PROC/$1/stat"; }
 mkp 100 claude 1; mkp 200 bash 100; mkp 300 bash 200; mkp 101 claude 1; mkp 301 bash 101; mkp 400 bash 300
@@ -81,8 +87,7 @@ Q=$XDG_RUNTIME_DIR/claude-heavy.queue; : >"$Q/1-300"; : >"$Q/2-301"; : >"$XDG_RU
 out=$(bash -c 'mkdir -p "$PILOT_PROC/$$"; echo bash >"$PILOT_PROC/$$/comm"; echo "$$ (bash) S 100 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1234 0" >"$PILOT_PROC/$$/stat"; bash "$0" end <<<"{\"session_id\":\"A\",\"reason\":\"logout\"}"' "$C"); chk $? 0 "end exit"
 [ ! -e "$DETECTIVE_MARK_DIR/A" ] && [ -e "$DETECTIVE_MARK_DIR/B" ] || { echo "FAIL: markers"; fail=1; }
 [ -e "$XDG_RUNTIME_DIR/claude-devices/<PHONE_SERIAL>.lock" ] || { echo "FAIL: device lock touched"; fail=1; }
-[ ! -e "$Q/1-300" ] || { echo "FAIL: own ticket kept"; fail=1; }
-[ -e "$Q/2-301" ] || { echo "FAIL: foreign ticket removed"; fail=1; }
+[ -e "$Q/1-300" ] && [ -e "$Q/2-301" ] || { echo "FAIL: end touched queue tickets (watch.sh judges them)"; fail=1; }
 [ -n "$out" ] && { echo "FAIL: end printed"; fail=1; }
 # reasons clear/resume: nothing removed
 for r in clear resume; do

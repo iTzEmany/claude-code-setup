@@ -79,7 +79,8 @@ got=$(jq -r '.hooks[][].hooks[].command' "$REPO/claude/settings.json")
   && ok "hook commands exact" || ko "hook commands exact"
 
 # statusLine: exec keeps stdin
-SL=$H/Documents/Personal/PersonalProject/telegram-router/hooks; mkdir -p "$SL"
+# the path comes from settings.json, which the public export rewrites
+SL=$H/$(jq -r .statusLine.command "$REPO/claude/settings.json" | sed -n 's|.*\$HOME/\([^"]*\)/tgrouter-statusline\.py.*|\1|p'); mkdir -p "$SL"
 printf '#!/bin/sh\ncat\n' > "$SL/tgrouter-statusline.py"; chmod +x "$SL/tgrouter-statusline.py"
 out=$(echo '{"x":1}' | HOME=$H sh -c "$(jq -r .statusLine.command "$REPO/claude/settings.json")")
 [ "$out" = '{"x":1}' ] && ok "statusline gets stdin" || ko "statusline gets stdin"
@@ -107,6 +108,6 @@ FS=$T/fakesys; mkdir "$FS"; printf '#!/bin/sh\necho "$@" >> "%s/calls"\n' "$T" >
 SYSTEMCTL=$FS/systemctl "$REPO/install.sh" >/dev/null
 grep -qx -- '--user daemon-reload' "$T/calls" && grep -qx -- '--user enable --now claude-evals.timer' "$T/calls" && ok "systemctl reload and enable" || ko "systemctl reload and enable"
 rm "$T/calls"; SYSTEMCTL=$FS/systemctl "$REPO/install.sh" >/dev/null
-[ ! -e "$T/calls" ] && ok "re-install: timer not re-enabled (user disable survives)" || ko "re-install: timer not re-enabled"
+grep -qx -- '--user daemon-reload' "$T/calls" && ! grep -q enable "$T/calls" && ok "re-install: daemon-reload, timer not re-enabled (user disable survives)" || ko "re-install: daemon-reload, timer not re-enabled"
 
 exit $fail

@@ -93,9 +93,13 @@ if [ "$heavy" -eq 1 ]; then
   ticket=$qdir/$(date +%s%N)-$$; : >"$ticket"
   trap 'rm -f "$ticket"' EXIT
   first_in_queue() {
-    local t
+    local t p
     [ -e "$ticket" ] || { mkdir -p "$qdir"; : >"$ticket"; } # ticket removed by someone else (observed): recreate it, same name keeps its place
-    for t in "$qdir"/*; do kill -0 "${t##*-}" 2>/dev/null || rm -f "$t"; done # drop tickets of dead waiters
+    for t in "$qdir"/*; do # the one judge of tickets «<epoch-ns>-<pid>»: kept only while that pid runs watch.sh (dead or reused pid: dropped)
+      [ -e "$t" ] && [ "$t" != "$ticket" ] || continue # own ticket is live by definition
+      p=${t##*-}
+      [[ $p =~ ^[0-9]+$ ]] && { tr '\0' ' ' <"${PILOT_PROC:-/proc}/$p/cmdline"; } 2>/dev/null | grep -q 'watch\.sh' || rm -f "$t"
+    done
     [ "$(ls "$qdir" | sort | head -1)" = "${ticket##*/}" ]
   }
   if ! { first_in_queue && try_slots; }; then

@@ -23,7 +23,10 @@ new() { # fresh fake repo + linked fake ~/.claude in $T/n; sets R, H, CLAUDE_DIR
   export SYSTEMD_USER_DIR=$B/units XDG_CONFIG_HOME=$B/xdg # install.sh must never reach the live ~/.config/systemd
   export PILOT_PROC=$B/fp DETECTIVE_MARK_DIR=$B/det XDG_RUNTIME_DIR=$B/run # never the real /tmp markers and queues
   mkdir -p "$PILOT_PROC" "$DETECTIVE_MARK_DIR" "$XDG_RUNTIME_DIR/claude-heavy.queue" "$XDG_RUNTIME_DIR/claude-devices"
+  mkdir -p "$B/fs"; printf '#!/bin/sh\necho "$@" >>"%s/calls"\nfor x in $FAKE_RELOAD; do echo "$x"; done\n[ -z "$FAKE_SLEEP" ] || sleep "$FAKE_SLEEP"\n' "$B" >"$B/fs/systemctl"; chmod +x "$B/fs/systemctl"
+  export SYSTEMCTL=$B/fs/systemctl FAKE_RELOAD=no FAKE_SLEEP= # never the host systemctl
   "$R/install.sh" >/dev/null
+  rm -f "$B/calls"
   mkdir -p "$SYSTEMD_USER_DIR/timers.target.wants"; ln -s "$SYSTEMD_USER_DIR/claude-evals.timer" "$SYSTEMD_USER_DIR/timers.target.wants/claude-evals.timer" # what `systemctl --user enable` does
 }
 run() { bash "$R/claude/scripts/health.sh"; }
@@ -143,11 +146,20 @@ printf 'owner proc-9999\nt\n' >"$D/m1"; printf 'owner proc-9999-1-2\nt\n' >"$D/m
 echo "9999 sess" >"$V/dead1.holder"; echo "4242 sess" >"$V/live1.holder"
 out=$(run)
 chk "$(ls "$D" | tr '\n' ' ')" "empty live m1 m2 m3 noowner " "markers: dead, reused, not-claude removed; malformed kept"
-chk "$(ls "$Q" | tr '\n' ' ')" "1200000000000-5555 " "tickets: dead and non-watch.sh removed, live kept"
 chk "$(ls "$V" | tr '\n' ' ')" "dead1.holder live1.holder " "phone locks untouched"
 chk "$out" "⚠ setup: phone dead1 locked by a dead session → ~/.claude/scripts/device.sh restore dead1 ; ~/.claude/scripts/device.sh release dead1" "one line for the dead phone lock only"
-rm "$PILOT_PROC/stat" "$PILOT_PROC/4242/stat"; : >"$Q/1-4242"; printf 'owner proc-4242-777\n' >"$D/nostart"; run >/dev/null # missing btime / stat: no crash
+chk "$(ls "$Q" | wc -l)" 3 "tickets untouched (watch.sh judges them)"
+rm "$PILOT_PROC/stat" "$PILOT_PROC/4242/stat"; printf 'owner proc-4242-777\n' >"$D/nostart"; run >/dev/null # missing btime / stat: no crash
 chk "$(ls "$D" | grep -c nostart)" 0 "missing start field: dead, removed"
+# evals units on disk newer than systemd's copy: only when the timer is enabled, one systemctl call
+new; rm "$SYSTEMD_USER_DIR/timers.target.wants/claude-evals.timer"
+FAKE_RELOAD=yes; chk "$(run)" "" "units: timer not enabled, silent"; [ ! -e "$B/calls" ] || { echo "FAIL: systemctl called without timer link"; fail=1; }
+: >"$SYSTEMD_USER_DIR/timers.target.wants/claude-evals.timer"
+out=$(run); has "$out" "evals unit changed on disk" "units: NeedDaemonReload yes named"; has "$out" "systemctl --user daemon-reload" "units fix command"
+has "$(cat "$B/calls")" "show claude-evals.service claude-evals.timer -p NeedDaemonReload --value" "units: one show call"
+FAKE_RELOAD=no; chk "$(run)" "" "units: NeedDaemonReload no, silent"; FAKE_RELOAD="no  yes"; has "$(run)" "evals unit changed on disk" "units: yes on the second unit"
+FAKE_RELOAD=yes FAKE_SLEEP=30; SECONDS=0; run >/dev/null; [ $SECONDS -lt 5 ] || { echo "FAIL: hung systemctl not cut by timeout ($SECONDS s)"; fail=1; }
+unset SYSTEMCTL FAKE_RELOAD FAKE_SLEEP
 # rule ledger: a due row is counted, a fresh one is not
 new; mkdir -p "$R/bin" "$R/docs"; cp "$d/../../bin/remeasure.py" "$R/bin/"
 printf '| Rule | M | C | B | T | I |\n|---|---|---|---|---|---|\n| D-1 | m | `true` | 1 | 0 | 14 |\n| D-2 | m | `true` | 1 | 0 | 14 |\n' >"$R/docs/rule-metrics.md"
